@@ -13,6 +13,7 @@ export interface WindowActions {
   onVolume(volume: number): void;
   onShuffle(): void;
   onRepeat(): void;
+  onFollow(): void;
   onClose(): void;
   onLayoutChange(): void;
 }
@@ -82,6 +83,7 @@ export class PlayerWindow {
   private readonly playButton: HTMLButtonElement;
   private readonly shuffleButton: HTMLButtonElement;
   private readonly repeatButton: HTMLButtonElement;
+  private readonly followButton: HTMLButtonElement;
   private readonly collapseButton: HTMLButtonElement;
   private currentRow: HTMLLIElement | undefined;
 
@@ -92,6 +94,7 @@ export class PlayerWindow {
     this.playButton = iconButton('play', 'Play', () => actions.onPlayPause());
     this.shuffleButton = iconButton('shuffle', 'Shuffle', () => actions.onShuffle());
     this.repeatButton = iconButton('repeat', 'Repeat', () => actions.onRepeat());
+    this.followButton = iconButton('follow', 'Follow thread', () => actions.onFollow());
     this.collapseButton = iconButton('collapse', 'Collapse', () => this.toggleCollapsed());
     this.seekBar = slider('Position', 0, 1, (value) => actions.onSeek(value));
     this.volumeBar = slider('Volume', 1, 0.01, (value) => actions.onVolume(value));
@@ -112,6 +115,7 @@ export class PlayerWindow {
       iconButton('next', 'Next', () => actions.onNext()),
       this.shuffleButton,
       this.repeatButton,
+      this.followButton,
       element('div', 'volume', icon('volume'), this.volumeBar),
     );
 
@@ -227,12 +231,14 @@ export class PlayerWindow {
   }
 
   renderModes(): void {
-    const { shuffle, repeat } = this.settings;
+    const { shuffle, repeat, follow } = this.settings;
     this.shuffleButton.classList.toggle('off', !shuffle);
     setLabel(this.shuffleButton, shuffle ? 'Shuffle: on' : 'Shuffle: off');
     this.repeatButton.classList.toggle('off', repeat === 'none');
     this.repeatButton.classList.toggle('one', repeat === 'one');
     setLabel(this.repeatButton, REPEAT_LABELS[repeat]);
+    this.followButton.classList.toggle('off', !follow);
+    setLabel(this.followButton, follow ? 'Follow thread: on' : 'Follow thread: off');
   }
 
   private toggleCollapsed(): void {

@@ -24,7 +24,11 @@ button.one { position: relative; }
 button.one::after { content: "1"; position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; }
 .icon { width: 16px; height: 16px; }
 .stage { flex: none; background: #000; }
-.stage iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.video { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+/* The taller frame moves YouTube's title and control bar out of view, while the video stays centered at the same size. */
+.video iframe { position: absolute; top: -120px; left: 0; width: 100%; height: calc(100% + 240px); border: 0; pointer-events: none; }
+/* Pointer events are off until then, so that the page itself notices the mouse and not only the embedded player. */
+.video:hover iframe { top: 0; height: 100%; pointer-events: auto; }
 .cover img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .controls .icon { flex: none; }

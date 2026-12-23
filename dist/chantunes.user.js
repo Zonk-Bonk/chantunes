@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChanTunes
-// @namespace    https://github.com/Zonk-Bonk/chantunes
-// @version      0.1.0
+// @namespace    https://github.com/Zonk-Bonk/ChanTunes
+// @version      0.2.0
 // @description  Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.
 // @match        https://boards.4chan.org/*/thread/*
 // @grant        GM.getValue
@@ -10,8 +10,8 @@
 // @connect      www.youtube.com
 // @run-at       document-start
 // @noframes
-// @updateURL    https://github.com/Zonk-Bonk/chantunes/releases/latest/download/chantunes.meta.js
-// @downloadURL  https://github.com/Zonk-Bonk/chantunes/releases/latest/download/chantunes.user.js
+// @updateURL    https://github.com/Zonk-Bonk/ChanTunes/releases/latest/download/chantunes.meta.js
+// @downloadURL  https://github.com/Zonk-Bonk/ChanTunes/releases/latest/download/chantunes.user.js
 // ==/UserScript==
 
 "use strict";
@@ -340,7 +340,14 @@ ${child.href}
 
   // src/settings.ts
   var KEY = "settings";
-  var DEFAULTS = { volume: 0.7, shuffle: false, repeat: "all", collapsed: false, bounds: null };
+  var DEFAULTS = {
+    volume: 0.7,
+    shuffle: false,
+    repeat: "all",
+    follow: false,
+    collapsed: false,
+    bounds: null
+  };
   async function loadSettings() {
     return { ...DEFAULTS, ...await GM.getValue(KEY, {}) };
   }
@@ -433,6 +440,7 @@ ${child.href}
     next: "M16.5 5H19v14h-2.5zM4 5v14l11-7z",
     shuffle: "M16 3l5 4-5 4V8h-2.2L6.6 18H2v-2h3.6L12.8 6H16zM2 6h4.6l2.1 2.9-1.3 1.7L5.6 8H2zM16 13l5 4-5 4v-3h-3.2l-2.2-3 1.3-1.7L13.8 16H16z",
     repeat: "M17 2l5 4-5 4V7H6v5H4V5h13zM7 22l-5-4 5-4v3h11v-5h2v7H7z",
+    follow: "M11 1h2v3.1A8 8 0 0 1 19.9 11H23v2h-3.1A8 8 0 0 1 13 19.9V23h-2v-3.1A8 8 0 0 1 4.1 13H1v-2h3.1A8 8 0 0 1 11 4.1zM12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM12 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6z",
     collapse: "M4 11h16v2H4z",
     expand: "M4 5h16v14H4zm2 4v8h12V9z",
     close: "M5.6 4.2L12 10.6l6.4-6.4 1.4 1.4L13.4 12l6.4 6.4-1.4 1.4L12 13.4l-6.4 6.4-1.4-1.4L10.6 12 4.2 5.6z",
@@ -478,7 +486,11 @@ button.one { position: relative; }
 button.one::after { content: "1"; position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; }
 .icon { width: 16px; height: 16px; }
 .stage { flex: none; background: #000; }
-.stage iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.video { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
+/* The taller frame moves YouTube's title and control bar out of view, while the video stays centered at the same size. */
+.video iframe { position: absolute; top: -120px; left: 0; width: 100%; height: calc(100% + 240px); border: 0; pointer-events: none; }
+/* Pointer events are off until then, so that the page itself notices the mouse and not only the embedded player. */
+.video:hover iframe { top: 0; height: 100%; pointer-events: auto; }
 .cover img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .controls .icon { flex: none; }
@@ -546,6 +558,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.playButton = iconButton("play", "Play", () => actions.onPlayPause());
       this.shuffleButton = iconButton("shuffle", "Shuffle", () => actions.onShuffle());
       this.repeatButton = iconButton("repeat", "Repeat", () => actions.onRepeat());
+      this.followButton = iconButton("follow", "Follow thread", () => actions.onFollow());
       this.collapseButton = iconButton("collapse", "Collapse", () => this.toggleCollapsed());
       this.seekBar = slider("Position", 0, 1, (value) => actions.onSeek(value));
       this.volumeBar = slider("Volume", 1, 0.01, (value) => actions.onVolume(value));
@@ -565,6 +578,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
         iconButton("next", "Next", () => actions.onNext()),
         this.shuffleButton,
         this.repeatButton,
+        this.followButton,
         element("div", "volume", icon("volume"), this.volumeBar)
       );
       this.stage.hidden = true;
@@ -602,6 +616,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     playButton;
     shuffleButton;
     repeatButton;
+    followButton;
     collapseButton;
     currentRow;
     get isOpen() {
@@ -681,12 +696,14 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.duration.textContent = formatTime(duration);
     }
     renderModes() {
-      const { shuffle, repeat } = this.settings;
+      const { shuffle, repeat, follow } = this.settings;
       this.shuffleButton.classList.toggle("off", !shuffle);
       setLabel(this.shuffleButton, shuffle ? "Shuffle: on" : "Shuffle: off");
       this.repeatButton.classList.toggle("off", repeat === "none");
       this.repeatButton.classList.toggle("one", repeat === "one");
       setLabel(this.repeatButton, REPEAT_LABELS[repeat]);
+      this.followButton.classList.toggle("off", !follow);
+      setLabel(this.followButton, follow ? "Follow thread: on" : "Follow thread: off");
     }
     toggleCollapsed() {
       this.settings.collapsed = !this.settings.collapsed;
@@ -767,6 +784,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
         onVolume: (volume) => this.setVolume(volume),
         onShuffle: () => this.toggleShuffle(),
         onRepeat: () => this.cycleRepeat(),
+        onFollow: () => this.toggleFollow(),
         onClose: () => this.close(),
         onLayoutChange: () => saveSettings(settings)
       });
@@ -837,11 +855,16 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       const player = track.kind === "sound" ? this.sound : this.youtube;
       if (this.active !== player) this.active?.unload();
       this.active = player;
+      if (this.settings.follow && track !== this.playlist.current) this.showPost(track);
       this.playlist.select(track);
       this.playlist.markPlayable(track);
       this.window.showMessage(message);
       this.window.showTrack(track, player.element);
       player.load(track);
+    }
+    /** Jumps like a click on the post number, without adding an entry to the browser history. */
+    showPost(track) {
+      location.replace(new URL(`#p${track.postId}`, location.href));
     }
     togglePlay() {
       if (!this.active) {
@@ -877,6 +900,11 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     }
     toggleShuffle() {
       this.settings.shuffle = this.playlist.shuffle = !this.playlist.shuffle;
+      this.window.renderModes();
+      saveSettings(this.settings);
+    }
+    toggleFollow() {
+      this.settings.follow = !this.settings.follow;
       this.window.renderModes();
       saveSettings(this.settings);
     }

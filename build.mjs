@@ -2,11 +2,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const { version, description } = JSON.parse(await readFile('package.json', 'utf8'));
-const releases = 'https://github.com/Zonk-Bonk/chantunes/releases/latest/download';
+const releases = 'https://github.com/Zonk-Bonk/ChanTunes/releases/latest/download';
 
 const header = `// ==UserScript==
 // @name         ChanTunes
-// @namespace    https://github.com/Zonk-Bonk/chantunes
+// @namespace    https://github.com/Zonk-Bonk/ChanTunes
 // @version      ${version}
 // @description  ${description}
 // @match        https://boards.4chan.org/*/thread/*

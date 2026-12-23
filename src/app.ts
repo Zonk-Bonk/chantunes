@@ -33,6 +33,7 @@ export class App {
       onVolume: (volume) => this.setVolume(volume),
       onShuffle: () => this.toggleShuffle(),
       onRepeat: () => this.cycleRepeat(),
+      onFollow: () => this.toggleFollow(),
       onClose: () => this.close(),
       onLayoutChange: () => saveSettings(settings),
     });
@@ -100,11 +101,17 @@ export class App {
     const player = track.kind === 'sound' ? this.sound : this.youtube;
     if (this.active !== player) this.active?.unload();
     this.active = player;
+    if (this.settings.follow && track !== this.playlist.current) this.showPost(track);
     this.playlist.select(track);
     this.playlist.markPlayable(track);
     this.window.showMessage(message);
     this.window.showTrack(track, player.element);
     player.load(track);
+  }
+
+  /** Jumps like a click on the post number, without adding an entry to the browser history. */
+  private showPost(track: Track): void {
+    location.replace(new URL(`#p${track.postId}`, location.href));
   }
 
   private togglePlay(): void {
@@ -145,6 +152,12 @@ export class App {
 
   private toggleShuffle(): void {
     this.settings.shuffle = this.playlist.shuffle = !this.playlist.shuffle;
+    this.window.renderModes();
+    saveSettings(this.settings);
+  }
+
+  private toggleFollow(): void {
+    this.settings.follow = !this.settings.follow;
     this.window.renderModes();
     saveSettings(this.settings);
   }
