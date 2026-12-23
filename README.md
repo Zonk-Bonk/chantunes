@@ -13,7 +13,7 @@ A userscript that turns 4chan threads into a playlist. It collects the music fro
 ## Install
 
 1. Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
-2. Install [chantunes.user.js](https://github.com/Zonk-Bonk/ChanTunes/releases/latest/download/chantunes.user.js).
+2. Install [chantunes.user.js](https://raw.githubusercontent.com/Zonk-Bonk/chantunes/main/dist/chantunes.user.js).
 
 With [4chan-neXT](https://github.com/cercos/4chan-neXT) or 4chan X, a music note appears in the header. Without them, a [Music] link appears next to [Settings] at the top and bottom of the page.
 
@@ -27,6 +27,8 @@ npm test
 npm run typecheck
 npm run build   # writes dist/chantunes.user.js
 ```
+
+Installed scripts update from `dist/` on `main`. To publish an update, raise the version in `package.json`, build and push.
 
 ## Credits
 

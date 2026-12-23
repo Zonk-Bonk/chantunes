@@ -1,6 +1,6 @@
 {
   "name": "chantunes",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.",
   "type": "module",
   "license": "CC0-1.0",

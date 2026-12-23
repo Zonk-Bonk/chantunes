@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const { version, description } = JSON.parse(await readFile('package.json', 'utf8'));
-const releases = 'https://github.com/Zonk-Bonk/ChanTunes/releases/latest/download';
+const published = 'https://raw.githubusercontent.com/Zonk-Bonk/chantunes/main/dist';
 
 const header = `// ==UserScript==
 // @name         ChanTunes
@@ -16,8 +16,8 @@ const header = `// ==UserScript==
 // @connect      www.youtube.com
 // @run-at       document-start
 // @noframes
-// @updateURL    ${releases}/chantunes.meta.js
-// @downloadURL  ${releases}/chantunes.user.js
+// @updateURL    ${published}/chantunes.meta.js
+// @downloadURL  ${published}/chantunes.user.js
 // ==/UserScript==
 `;
 
