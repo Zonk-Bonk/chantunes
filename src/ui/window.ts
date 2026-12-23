@@ -24,6 +24,13 @@ const REPEAT_LABELS: Record<RepeatMode, string> = {
   none: 'Repeat: off',
 };
 
+const MIN_WIDTH = 280;
+const MIN_HEIGHT = 320;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(value, max));
+}
+
 export function formatTime(seconds: number): string {
   const total = Math.floor(Number.isFinite(seconds) ? seconds : 0);
   const hours = Math.floor(total / 3600);
@@ -123,7 +130,17 @@ export class PlayerWindow {
     this.message.hidden = true;
     this.message.setAttribute('role', 'status');
     this.list.append(this.empty);
-    this.root = element('div', 'window', titlebar, this.stage, controls, this.message, this.list);
+    this.root = element(
+      'div',
+      'window',
+      titlebar,
+      this.stage,
+      controls,
+      this.message,
+      this.list,
+      this.createGrip('left'),
+      this.createGrip('right'),
+    );
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-label', 'ChanTunes');
 
@@ -134,7 +151,7 @@ export class PlayerWindow {
     document.body.append(this.host);
 
     this.volumeBar.value = String(settings.volume);
-    this.enableDragging(titlebar);
+    this.onDrag(titlebar, (x, y, start) => this.moveTo(start.left + x, start.top + y));
     this.root.addEventListener('pointerup', () => this.saveBounds());
     window.addEventListener('resize', () => this.isOpen && this.keepOnScreen());
     this.renderCollapsed();
@@ -272,29 +289,40 @@ export class PlayerWindow {
     this.host.style.setProperty('--accent', link ? getComputedStyle(link).color : replyStyle.color);
   }
 
-  private enableDragging(handle: HTMLElement): void {
-    let offset: { x: number; y: number } | null = null;
+  /** Calls `onDrag` with the distance to the start point and the window position at that time. */
+  private onDrag(handle: HTMLElement, onDrag: (x: number, y: number, start: DOMRect) => void): void {
+    let origin: { x: number; y: number; rect: DOMRect } | null = null;
     handle.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || (event.target as Element).closest('button')) return;
-      const { left, top } = this.root.getBoundingClientRect();
-      offset = { x: event.clientX - left, y: event.clientY - top };
+      event.preventDefault();
+      origin = { x: event.clientX, y: event.clientY, rect: this.root.getBoundingClientRect() };
       handle.setPointerCapture(event.pointerId);
     });
     handle.addEventListener('pointermove', (event) => {
-      if (offset) this.moveTo(event.clientX - offset.x, event.clientY - offset.y);
+      if (origin) onDrag(event.clientX - origin.x, event.clientY - origin.y, origin.rect);
     });
-    const stop = () => {
-      offset = null;
-    };
-    handle.addEventListener('pointerup', stop);
-    handle.addEventListener('pointercancel', stop);
+    handle.addEventListener('lostpointercapture', () => {
+      origin = null;
+    });
+  }
+
+  private createGrip(side: 'left' | 'right'): HTMLElement {
+    const grip = element('div', `grip ${side}`);
+    this.onDrag(grip, (x, y, start) => {
+      const available = side === 'left' ? start.right : window.innerWidth - start.left;
+      const width = clamp(side === 'left' ? start.width - x : start.width + x, MIN_WIDTH, available);
+      this.root.style.width = `${width}px`;
+      this.root.style.height = `${clamp(start.height + y, MIN_HEIGHT, window.innerHeight - start.top)}px`;
+      if (side === 'left') this.root.style.left = `${start.right - width}px`;
+    });
+    return grip;
   }
 
   private moveTo(left: number, top: number): void {
     const maxLeft = Math.max(0, window.innerWidth - this.root.offsetWidth);
     const maxTop = Math.max(0, window.innerHeight - this.root.offsetHeight);
-    this.root.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
-    this.root.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
+    this.root.style.left = `${clamp(left, 0, maxLeft)}px`;
+    this.root.style.top = `${clamp(top, 0, maxTop)}px`;
   }
 
   private keepOnScreen(): void {

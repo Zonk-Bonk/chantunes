@@ -17,6 +17,8 @@ A userscript that turns 4chan threads into a playlist. It collects the music fro
 
 With [4chan-neXT](https://github.com/cercos/4chan-neXT) or 4chan X, a music note appears in the header. Without them, a [Music] link appears next to [Settings] at the top and bottom of the page.
 
+The script also runs inside the YouTube players it opens (`www.youtube-nocookie.com`), to hide YouTube's controls until the mouse is over the video.
+
 Videos whose owners do not allow embedding are marked in the playlist and skipped. Sounds are only loaded from known file hosts, listed in [src/parser.ts](src/parser.ts).
 
 ## Development

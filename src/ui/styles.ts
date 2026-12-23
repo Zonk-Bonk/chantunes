@@ -6,13 +6,13 @@ export const styles = `
 .window {
   position: fixed; z-index: 1000; display: flex; flex-direction: column;
   width: 380px; height: 560px; min-width: 280px; min-height: 320px;
-  max-width: 100vw; max-height: 100vh; overflow: hidden; resize: both;
+  max-width: 100vw; max-height: 100vh; overflow: hidden;
   color: var(--text); background: var(--background); border: 1px solid var(--border);
   border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .35);
   font: 13px/1.4 system-ui, sans-serif;
 }
-.window.collapsed { height: auto !important; min-height: 0; resize: none; }
-.window.collapsed .list, .window.collapsed .stage { display: none; }
+.window.collapsed { height: auto !important; min-height: 0; }
+.window.collapsed .list, .window.collapsed .grip, .window.collapsed .stage { display: none; }
 .window.collapsed .stage.video-active { display: block; }
 .titlebar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; cursor: move; touch-action: none; user-select: none; }
 .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
@@ -24,11 +24,7 @@ button.one { position: relative; }
 button.one::after { content: "1"; position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; }
 .icon { width: 16px; height: 16px; }
 .stage { flex: none; background: #000; }
-.video { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
-/* The taller frame moves YouTube's title and control bar out of view, while the video stays centered at the same size. */
-.video iframe { position: absolute; top: -120px; left: 0; width: 100%; height: calc(100% + 240px); border: 0; pointer-events: none; }
-/* Pointer events are off until then, so that the page itself notices the mouse and not only the embedded player. */
-.video:hover iframe { top: 0; height: 100%; pointer-events: auto; }
+.video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
 .cover img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .controls .icon { flex: none; }
@@ -46,5 +42,8 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .track { flex: 1; display: block; min-width: 0; width: auto; height: auto; padding: 5px 10px; border-radius: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .list a { flex: none; color: inherit; font-size: 11px; opacity: .65; text-decoration: none; }
 .list a:hover { opacity: 1; text-decoration: underline; }
+.grip { position: absolute; bottom: 0; width: 16px; height: 16px; touch-action: none; background: linear-gradient(var(--corner), transparent 50%, currentColor 50% 56%, transparent 56% 70%, currentColor 70% 76%, transparent 76%); }
+.grip.left { --corner: to bottom left; left: 0; cursor: nesw-resize; }
+.grip.right { --corner: to bottom right; right: 0; cursor: nwse-resize; }
 .empty { padding: 24px; text-align: center; opacity: .7; }
 `;

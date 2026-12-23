@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name         ChanTunes
 // @namespace    https://github.com/Zonk-Bonk/ChanTunes
-// @version      0.2.1
+// @version      0.3.0
 // @description  Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.
 // @match        https://boards.4chan.org/*/thread/*
+// @match        https://www.youtube-nocookie.com/embed/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
 // @connect      www.youtube.com
 // @run-at       document-start
-// @noframes
 // @updateURL    https://raw.githubusercontent.com/Zonk-Bonk/chantunes/main/dist/chantunes.meta.js
 // @downloadURL  https://raw.githubusercontent.com/Zonk-Bonk/chantunes/main/dist/chantunes.user.js
 // ==/UserScript==
@@ -468,13 +468,13 @@ ${child.href}
 .window {
   position: fixed; z-index: 1000; display: flex; flex-direction: column;
   width: 380px; height: 560px; min-width: 280px; min-height: 320px;
-  max-width: 100vw; max-height: 100vh; overflow: hidden; resize: both;
+  max-width: 100vw; max-height: 100vh; overflow: hidden;
   color: var(--text); background: var(--background); border: 1px solid var(--border);
   border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .35);
   font: 13px/1.4 system-ui, sans-serif;
 }
-.window.collapsed { height: auto !important; min-height: 0; resize: none; }
-.window.collapsed .list, .window.collapsed .stage { display: none; }
+.window.collapsed { height: auto !important; min-height: 0; }
+.window.collapsed .list, .window.collapsed .grip, .window.collapsed .stage { display: none; }
 .window.collapsed .stage.video-active { display: block; }
 .titlebar { display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 10px; cursor: move; touch-action: none; user-select: none; }
 .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
@@ -486,11 +486,7 @@ button.one { position: relative; }
 button.one::after { content: "1"; position: absolute; right: 3px; bottom: 1px; font-size: 10px; font-weight: 700; }
 .icon { width: 16px; height: 16px; }
 .stage { flex: none; background: #000; }
-.video { position: relative; aspect-ratio: 16 / 9; overflow: hidden; }
-/* The taller frame moves YouTube's title and control bar out of view, while the video stays centered at the same size. */
-.video iframe { position: absolute; top: -120px; left: 0; width: 100%; height: calc(100% + 240px); border: 0; pointer-events: none; }
-/* Pointer events are off until then, so that the page itself notices the mouse and not only the embedded player. */
-.video:hover iframe { top: 0; height: 100%; pointer-events: auto; }
+.video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
 .cover img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .controls .icon { flex: none; }
@@ -508,6 +504,9 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 .track { flex: 1; display: block; min-width: 0; width: auto; height: auto; padding: 5px 10px; border-radius: 0; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .list a { flex: none; color: inherit; font-size: 11px; opacity: .65; text-decoration: none; }
 .list a:hover { opacity: 1; text-decoration: underline; }
+.grip { position: absolute; bottom: 0; width: 16px; height: 16px; touch-action: none; background: linear-gradient(var(--corner), transparent 50%, currentColor 50% 56%, transparent 56% 70%, currentColor 70% 76%, transparent 76%); }
+.grip.left { --corner: to bottom left; left: 0; cursor: nesw-resize; }
+.grip.right { --corner: to bottom right; right: 0; cursor: nwse-resize; }
 .empty { padding: 24px; text-align: center; opacity: .7; }
 `;
 
@@ -517,6 +516,11 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     one: "Repeat: one track",
     none: "Repeat: off"
   };
+  var MIN_WIDTH = 280;
+  var MIN_HEIGHT = 320;
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(value, max));
+  }
   function formatTime(seconds) {
     const total = Math.floor(Number.isFinite(seconds) ? seconds : 0);
     const hours = Math.floor(total / 3600);
@@ -585,7 +589,17 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.message.hidden = true;
       this.message.setAttribute("role", "status");
       this.list.append(this.empty);
-      this.root = element("div", "window", titlebar, this.stage, controls, this.message, this.list);
+      this.root = element(
+        "div",
+        "window",
+        titlebar,
+        this.stage,
+        controls,
+        this.message,
+        this.list,
+        this.createGrip("left"),
+        this.createGrip("right")
+      );
       this.root.setAttribute("role", "dialog");
       this.root.setAttribute("aria-label", "ChanTunes");
       this.host.id = "chantunes";
@@ -593,7 +607,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.host.attachShadow({ mode: "open" }).append(element("style", "", styles), this.root);
       document.body.append(this.host);
       this.volumeBar.value = String(settings.volume);
-      this.enableDragging(titlebar);
+      this.onDrag(titlebar, (x, y, start) => this.moveTo(start.left + x, start.top + y));
       this.root.addEventListener("pointerup", () => this.saveBounds());
       window.addEventListener("resize", () => this.isOpen && this.keepOnScreen());
       this.renderCollapsed();
@@ -732,28 +746,38 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.host.style.setProperty("--border", "color-mix(in srgb, var(--text) 30%, transparent)");
       this.host.style.setProperty("--accent", link ? getComputedStyle(link).color : replyStyle.color);
     }
-    enableDragging(handle) {
-      let offset = null;
+    /** Calls `onDrag` with the distance to the start point and the window position at that time. */
+    onDrag(handle, onDrag) {
+      let origin = null;
       handle.addEventListener("pointerdown", (event) => {
         if (event.button !== 0 || event.target.closest("button")) return;
-        const { left, top } = this.root.getBoundingClientRect();
-        offset = { x: event.clientX - left, y: event.clientY - top };
+        event.preventDefault();
+        origin = { x: event.clientX, y: event.clientY, rect: this.root.getBoundingClientRect() };
         handle.setPointerCapture(event.pointerId);
       });
       handle.addEventListener("pointermove", (event) => {
-        if (offset) this.moveTo(event.clientX - offset.x, event.clientY - offset.y);
+        if (origin) onDrag(event.clientX - origin.x, event.clientY - origin.y, origin.rect);
       });
-      const stop = () => {
-        offset = null;
-      };
-      handle.addEventListener("pointerup", stop);
-      handle.addEventListener("pointercancel", stop);
+      handle.addEventListener("lostpointercapture", () => {
+        origin = null;
+      });
+    }
+    createGrip(side) {
+      const grip = element("div", `grip ${side}`);
+      this.onDrag(grip, (x, y, start) => {
+        const available = side === "left" ? start.right : window.innerWidth - start.left;
+        const width = clamp(side === "left" ? start.width - x : start.width + x, MIN_WIDTH, available);
+        this.root.style.width = `${width}px`;
+        this.root.style.height = `${clamp(start.height + y, MIN_HEIGHT, window.innerHeight - start.top)}px`;
+        if (side === "left") this.root.style.left = `${start.right - width}px`;
+      });
+      return grip;
     }
     moveTo(left, top) {
       const maxLeft = Math.max(0, window.innerWidth - this.root.offsetWidth);
       const maxTop = Math.max(0, window.innerHeight - this.root.offsetHeight);
-      this.root.style.left = `${Math.min(Math.max(0, left), maxLeft)}px`;
-      this.root.style.top = `${Math.min(Math.max(0, top), maxTop)}px`;
+      this.root.style.left = `${clamp(left, 0, maxLeft)}px`;
+      this.root.style.top = `${clamp(top, 0, maxTop)}px`;
     }
     keepOnScreen() {
       const { left, top } = this.root.getBoundingClientRect();
@@ -916,6 +940,28 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     }
   };
 
+  // src/players/youtube-embed.ts
+  var ALWAYS_VISIBLE = [
+    ".html5-video-container",
+    ".video-ads",
+    ".ytp-caption-window-container",
+    ".ytp-cued-thumbnail-overlay",
+    ".ytp-error",
+    ".ytp-paid-content-overlay",
+    ".ytp-spinner",
+    ".ytp-unmute"
+  ].join(", ");
+  var CONTROLS = `#player-controls, .html5-video-player > :not(${ALWAYS_VISIBLE})`;
+  function isEmbed() {
+    const params = new URLSearchParams(location.search);
+    return location.hostname === "www.youtube-nocookie.com" && params.get("origin") === "https://boards.4chan.org";
+  }
+  function hideControlsUntilHover() {
+    const style = document.createElement("style");
+    style.textContent = `html:not(:hover) :is(${CONTROLS}) { opacity: 0 !important; }`;
+    document.documentElement.append(style);
+  }
+
   // src/ui/header-button.ts
   var ID = "shortcut-chantunes";
   function createLink(onClick) {
@@ -974,5 +1020,6 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     const hasChanX = document.documentElement.classList.contains("fourchan-x");
     if (!addButton() && !hasChanX) addNativeLinks(() => toggle());
   }
-  void main();
+  if (isEmbed()) hideControlsUntilHover();
+  else if (window.top === window.self) void main();
 })();

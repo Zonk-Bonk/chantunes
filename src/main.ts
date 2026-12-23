@@ -1,4 +1,5 @@
 import { App } from './app';
+import { hideControlsUntilHover, isEmbed } from './players/youtube-embed';
 import { loadSettings } from './settings';
 import { addHeaderButton, addNativeLinks } from './ui/header-button';
 
@@ -24,4 +25,5 @@ async function main(): Promise<void> {
   if (!addButton() && !hasChanX) addNativeLinks(() => toggle());
 }
 
-void main();
+if (isEmbed()) hideControlsUntilHover();
+else if (window.top === window.self) void main();

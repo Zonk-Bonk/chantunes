@@ -10,12 +10,12 @@ const header = `// ==UserScript==
 // @version      ${version}
 // @description  ${description}
 // @match        https://boards.4chan.org/*/thread/*
+// @match        https://www.youtube-nocookie.com/embed/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
 // @connect      www.youtube.com
 // @run-at       document-start
-// @noframes
 // @updateURL    ${published}/chantunes.meta.js
 // @downloadURL  ${published}/chantunes.user.js
 // ==/UserScript==
