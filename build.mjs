@@ -3,12 +3,14 @@ import { build } from 'esbuild';
 
 const { version, description } = JSON.parse(await readFile('package.json', 'utf8'));
 const published = 'https://raw.githubusercontent.com/Zonk-Bonk/chantunes/main/dist';
+const logo = await readFile('logo.svg', 'base64');
 
 const header = `// ==UserScript==
 // @name         ChanTunes
 // @namespace    https://github.com/Zonk-Bonk/ChanTunes
 // @version      ${version}
 // @description  ${description}
+// @icon         data:image/svg+xml;base64,${logo}
 // @match        https://boards.4chan.org/*/thread/*
 // @match        https://www.youtube-nocookie.com/embed/*
 // @grant        GM.getValue
