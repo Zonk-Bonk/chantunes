@@ -1,4 +1,4 @@
-# ChanTunes
+# <img src="logo.svg" alt="" width="40" align="top" /> ChanTunes
 
 A userscript that turns 4chan threads into a playlist. It collects the music from a thread and plays it in a small window.
 
