@@ -1,3 +1,5 @@
+export const SIZE = { width: 380, height: 560, minWidth: 280, minHeight: 320 };
+
 export const styles = `
 :host { all: initial; }
 :host([hidden]) { display: none; }
@@ -5,7 +7,7 @@ export const styles = `
 [hidden] { display: none !important; }
 .window {
   position: fixed; z-index: 1000; display: flex; flex-direction: column;
-  width: 380px; height: 560px; min-width: 280px; min-height: 320px;
+  width: ${SIZE.width}px; height: ${SIZE.height}px; min-width: ${SIZE.minWidth}px; min-height: ${SIZE.minHeight}px;
   max-width: 100vw; max-height: 100vh; overflow: hidden;
   color: var(--text); background: var(--background); border: 1px solid var(--border);
   border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .35);

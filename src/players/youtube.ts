@@ -1,4 +1,5 @@
 import type { Player, PlayerEvents, Track } from '../types';
+import { Embed } from './embed';
 
 const ORIGIN = 'https://www.youtube-nocookie.com';
 
@@ -33,18 +34,14 @@ const ERRORS: Record<number, string> = {
  * 4chan's content security policy limits external scripts, so the API script itself is not loaded.
  */
 export class YouTubePlayer implements Player {
-  readonly element = document.createElement('div');
-  private frame: HTMLIFrameElement | null = null;
+  private readonly embed = new Embed('video', ORIGIN, (data) => this.receive(data));
+  readonly element = this.embed.element;
   private handshake = 0;
-  private sequence = 0;
   private volume = 1;
   private state = -1;
   private info: Info = {};
 
-  constructor(private readonly events: PlayerEvents) {
-    this.element.className = 'video';
-    window.addEventListener('message', (event) => this.receive(event));
-  }
+  constructor(private readonly events: PlayerEvents) {}
 
   load(track: Track): void {
     this.unload();
@@ -59,17 +56,14 @@ export class YouTubePlayer implements Player {
     if (track.kind === 'youtube-playlist') params.set('list', track.source);
 
     const path = track.kind === 'youtube-playlist' ? 'videoseries' : track.source;
-    const frame = document.createElement('iframe');
-    frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-    frame.allowFullscreen = true;
-    // YouTube rejects embeds that do not send a referrer.
-    frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.src = `${ORIGIN}/embed/${path}?${params}`;
-    frame.addEventListener('load', () => this.listen());
-
-    this.sequence += 1;
-    this.frame = frame;
-    this.element.append(frame);
+    this.embed.open((frame) => {
+      frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+      frame.allowFullscreen = true;
+      // YouTube rejects embeds that do not send a referrer.
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.src = `${ORIGIN}/embed/${path}?${params}`;
+      frame.addEventListener('load', () => this.listen());
+    });
   }
 
   play(): void {
@@ -91,14 +85,9 @@ export class YouTubePlayer implements Player {
 
   unload(): void {
     window.clearInterval(this.handshake);
-    this.frame?.remove();
-    this.frame = null;
+    this.embed.close();
     this.state = -1;
     this.info = {};
-  }
-
-  private get messageId(): string {
-    return `chantunes-${this.sequence}`;
   }
 
   /** The embed answers only once its own script is ready, so the greeting is repeated until then. */
@@ -113,21 +102,18 @@ export class YouTubePlayer implements Player {
   }
 
   private post(message: object): void {
-    this.frame?.contentWindow?.postMessage(
-      JSON.stringify({ ...message, id: this.messageId, channel: 'widget' }),
-      ORIGIN,
-    );
+    this.embed.post(JSON.stringify({ ...message, id: this.embed.id, channel: 'widget' }));
   }
 
-  private receive({ origin, data }: MessageEvent): void {
-    if (origin !== ORIGIN || typeof data !== 'string' || !this.frame) return;
+  private receive(data: unknown): void {
+    if (typeof data !== 'string') return;
     let message: Message;
     try {
       message = JSON.parse(data) as Message;
     } catch {
       return;
     }
-    if (message.id !== this.messageId) return;
+    if (message.id !== this.embed.id) return;
     window.clearInterval(this.handshake);
 
     switch (message.event) {

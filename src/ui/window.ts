@@ -1,8 +1,7 @@
-import type { RepeatMode } from '../playlist';
-import type { Settings } from '../settings';
+import { saveSettings, type RepeatMode, type Settings } from '../settings';
 import type { Track } from '../types';
 import { icon, type IconName } from './icons';
-import { styles } from './styles';
+import { SIZE, styles } from './styles';
 
 export interface WindowActions {
   onSelect(track: Track): void;
@@ -11,27 +10,21 @@ export interface WindowActions {
   onPrevious(): void;
   onSeek(seconds: number): void;
   onVolume(volume: number): void;
-  onShuffle(): void;
-  onRepeat(): void;
-  onFollow(): void;
   onClose(): void;
-  onLayoutChange(): void;
 }
 
-const REPEAT_LABELS: Record<RepeatMode, string> = {
-  all: 'Repeat: all',
-  one: 'Repeat: one track',
-  none: 'Repeat: off',
+/** `next` is the mode that a click on the repeat button selects. */
+const REPEAT: Record<RepeatMode, { label: string; next: RepeatMode }> = {
+  all: { label: 'Repeat: all', next: 'one' },
+  one: { label: 'Repeat: one track', next: 'none' },
+  none: { label: 'Repeat: off', next: 'all' },
 };
-
-const MIN_WIDTH = 280;
-const MIN_HEIGHT = 320;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
 }
 
-export function formatTime(seconds: number): string {
+function formatTime(seconds: number): string {
   const total = Math.floor(Number.isFinite(seconds) ? seconds : 0);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
@@ -63,7 +56,14 @@ function setLabel(target: HTMLElement, label: string): void {
   target.setAttribute('aria-label', label);
 }
 
-function slider(label: string, max: number, step: number, onInput: (value: number) => void): HTMLInputElement {
+/** `onInput` runs while the slider moves, `onChange` once it is released. */
+function slider(
+  label: string,
+  max: number,
+  step: number,
+  onInput: (value: number) => void,
+  onChange: (value: number) => void,
+): HTMLInputElement {
   const input = element('input');
   input.type = 'range';
   input.min = '0';
@@ -71,6 +71,7 @@ function slider(label: string, max: number, step: number, onInput: (value: numbe
   input.step = String(step);
   setLabel(input, label);
   input.addEventListener('input', () => onInput(Number(input.value)));
+  input.addEventListener('change', () => onChange(Number(input.value)));
   return input;
 }
 
@@ -99,12 +100,27 @@ export class PlayerWindow {
     private readonly actions: WindowActions,
   ) {
     this.playButton = iconButton('play', 'Play', () => actions.onPlayPause());
-    this.shuffleButton = iconButton('shuffle', 'Shuffle', () => actions.onShuffle());
-    this.repeatButton = iconButton('repeat', 'Repeat', () => actions.onRepeat());
-    this.followButton = iconButton('follow', 'Follow thread', () => actions.onFollow());
-    this.collapseButton = iconButton('collapse', 'Collapse', () => this.toggleCollapsed());
-    this.seekBar = slider('Position', 0, 1, (value) => actions.onSeek(value));
-    this.volumeBar = slider('Volume', 1, 0.01, (value) => actions.onVolume(value));
+    this.shuffleButton = iconButton('shuffle', 'Shuffle', () => this.change({ shuffle: !settings.shuffle }));
+    this.repeatButton = iconButton('repeat', 'Repeat', () => this.change({ repeat: REPEAT[settings.repeat].next }));
+    this.followButton = iconButton('follow', 'Follow thread', () => this.change({ follow: !settings.follow }));
+    this.collapseButton = iconButton('collapse', 'Collapse', () => {
+      this.change({ collapsed: !settings.collapsed });
+      this.keepOnScreen();
+    });
+    this.seekBar = slider(
+      'Position',
+      0,
+      1,
+      (seconds) => this.showElapsed(seconds),
+      (seconds) => actions.onSeek(seconds),
+    );
+    this.volumeBar = slider(
+      'Volume',
+      1,
+      0.01,
+      (volume) => actions.onVolume(volume),
+      (volume) => this.change({ volume }),
+    );
 
     const titlebar = element(
       'div',
@@ -152,10 +168,8 @@ export class PlayerWindow {
 
     this.volumeBar.value = String(settings.volume);
     this.onDrag(titlebar, (x, y, start) => this.moveTo(start.left + x, start.top + y));
-    this.root.addEventListener('pointerup', () => this.saveBounds());
     window.addEventListener('resize', () => this.isOpen && this.keepOnScreen());
-    this.renderCollapsed();
-    this.renderModes();
+    this.renderSettings();
   }
 
   get isOpen(): boolean {
@@ -208,9 +222,7 @@ export class PlayerWindow {
     this.stage.replaceChildren(media);
     this.stage.hidden = track.kind === 'sound' && !track.image;
     this.stage.classList.toggle('video-active', track.kind !== 'sound');
-    this.currentRow?.classList.remove('current');
-    this.currentRow = this.rows.get(track.id);
-    this.currentRow?.classList.add('current');
+    this.markCurrent(this.rows.get(track.id));
     this.currentRow?.classList.remove('failed');
     this.currentRow?.scrollIntoView({ block: 'nearest' });
     this.setProgress(0, 0);
@@ -220,8 +232,7 @@ export class PlayerWindow {
     this.title.textContent = this.title.title = 'ChanTunes';
     this.stage.replaceChildren();
     this.stage.hidden = true;
-    this.currentRow?.classList.remove('current');
-    this.currentRow = undefined;
+    this.markCurrent(undefined);
     this.setProgress(0, 0);
     this.setPlaying(false);
   }
@@ -242,31 +253,38 @@ export class PlayerWindow {
 
   setProgress(current: number, duration: number): void {
     this.seekBar.max = String(Math.floor(duration));
-    this.seekBar.value = String(current);
-    this.elapsed.textContent = formatTime(current);
     this.duration.textContent = formatTime(duration);
+    // The slider stays under the mouse while it is dragged.
+    if (this.seekBar.matches(':active')) return;
+    this.seekBar.value = String(current);
+    this.showElapsed(current);
   }
 
-  renderModes(): void {
-    const { shuffle, repeat, follow } = this.settings;
+  private showElapsed(seconds: number): void {
+    this.elapsed.textContent = formatTime(seconds);
+  }
+
+  private markCurrent(row: HTMLLIElement | undefined): void {
+    this.currentRow?.classList.remove('current');
+    this.currentRow = row;
+    row?.classList.add('current');
+  }
+
+  private change(settings: Partial<Settings>): void {
+    Object.assign(this.settings, settings);
+    this.renderSettings();
+    saveSettings(this.settings);
+  }
+
+  private renderSettings(): void {
+    const { shuffle, repeat, follow, collapsed } = this.settings;
     this.shuffleButton.classList.toggle('off', !shuffle);
     setLabel(this.shuffleButton, shuffle ? 'Shuffle: on' : 'Shuffle: off');
     this.repeatButton.classList.toggle('off', repeat === 'none');
     this.repeatButton.classList.toggle('one', repeat === 'one');
-    setLabel(this.repeatButton, REPEAT_LABELS[repeat]);
+    setLabel(this.repeatButton, REPEAT[repeat].label);
     this.followButton.classList.toggle('off', !follow);
     setLabel(this.followButton, follow ? 'Follow thread: on' : 'Follow thread: off');
-  }
-
-  private toggleCollapsed(): void {
-    this.settings.collapsed = !this.settings.collapsed;
-    this.renderCollapsed();
-    this.keepOnScreen();
-    this.actions.onLayoutChange();
-  }
-
-  private renderCollapsed(): void {
-    const { collapsed } = this.settings;
     this.root.classList.toggle('collapsed', collapsed);
     this.collapseButton.replaceChildren(icon(collapsed ? 'expand' : 'collapse'));
     setLabel(this.collapseButton, collapsed ? 'Show playlist' : 'Hide playlist');
@@ -303,6 +321,7 @@ export class PlayerWindow {
     });
     handle.addEventListener('lostpointercapture', () => {
       origin = null;
+      this.saveBounds();
     });
   }
 
@@ -310,9 +329,9 @@ export class PlayerWindow {
     const grip = element('div', `grip ${side}`);
     this.onDrag(grip, (x, y, start) => {
       const available = side === 'left' ? start.right : window.innerWidth - start.left;
-      const width = clamp(side === 'left' ? start.width - x : start.width + x, MIN_WIDTH, available);
+      const width = clamp(side === 'left' ? start.width - x : start.width + x, SIZE.minWidth, available);
       this.root.style.width = `${width}px`;
-      this.root.style.height = `${clamp(start.height + y, MIN_HEIGHT, window.innerHeight - start.top)}px`;
+      this.root.style.height = `${clamp(start.height + y, SIZE.minHeight, window.innerHeight - start.top)}px`;
       if (side === 'left') this.root.style.left = `${start.right - width}px`;
     });
     return grip;
@@ -333,8 +352,7 @@ export class PlayerWindow {
   private saveBounds(): void {
     if (!this.isOpen) return;
     const { left, top, width, height } = this.root.getBoundingClientRect();
-    const expandedHeight = this.settings.collapsed ? (this.settings.bounds?.height ?? 560) : height;
-    this.settings.bounds = { left, top, width, height: expandedHeight };
-    this.actions.onLayoutChange();
+    const expandedHeight = this.settings.collapsed ? (this.settings.bounds?.height ?? SIZE.height) : height;
+    this.change({ bounds: { left, top, width, height: expandedHeight } });
   }
 }

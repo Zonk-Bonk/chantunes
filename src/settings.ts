@@ -1,4 +1,4 @@
-import type { RepeatMode } from './playlist';
+export type RepeatMode = 'all' | 'one' | 'none';
 
 export interface Settings {
   volume: number;

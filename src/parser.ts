@@ -3,11 +3,15 @@ import type { Track } from './types';
 const SOUND_TAG = /(.*?)[[({](?:audio|sound)[ =:|$](.*?)[\])}]/gi;
 const MUSIC_URL =
   /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|vocaroo\.com|voca\.ro)\/[^\s<>"']+/i;
+const MUSIC_URLS = new RegExp(MUSIC_URL, 'gi');
 const VOCAROO_URL = /(?:vocaroo\.com|voca\.ro)\/(?:(?:embed|i)\/)?(\w{10,12})\b/i;
 const VIDEO_ID = /^[\w-]{11}$/;
 
 // Files are fetched from these hosts without asking, so the list is limited to known file hosts.
 const ALLOWED_HOSTS = ['4cdn.org', 'catbox.moe', 'dmca.gripe', 'lewd.se', 'pomf.cat', 'zz.ht', 'zz.fo'];
+
+/** Quoted posts that 4chan or 4chan-neXT opened inside another post. */
+export const INLINED = '.inline, .inlined';
 
 type ParsedTrack = Pick<Track, 'id' | 'kind' | 'source' | 'title' | 'start'>;
 
@@ -50,9 +54,7 @@ export function parseVocarooUrl(url: string): ParsedTrack | null {
 }
 
 export function findMusicLinks(text: string): ParsedTrack[] {
-  return [...text.matchAll(new RegExp(MUSIC_URL, 'gi'))].flatMap(
-    ([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? [],
-  );
+  return [...text.matchAll(MUSIC_URLS)].flatMap(([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? []);
 }
 
 export function isAllowedHost(hostname: string): boolean {
@@ -87,7 +89,7 @@ export function readMessage(node: Node): string {
       text += '\n';
     } else if (child instanceof HTMLAnchorElement && MUSIC_URL.test(child.href)) {
       text += `\n${child.href}\n`;
-    } else if (child instanceof HTMLElement && !child.matches('.inline, .inlined, iframe')) {
+    } else if (child instanceof HTMLElement && !child.matches(`${INLINED}, iframe`)) {
       text += readMessage(child);
     }
   }

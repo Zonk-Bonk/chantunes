@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChanTunes
 // @namespace    https://github.com/Zonk-Bonk/ChanTunes
-// @version      0.4.0
+// @version      0.4.1
 // @description  Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2NCA2NCkgc2NhbGUoMS44NSkiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDQ1KSIgZmlsbD0iIzNCOUU0NCIgZD0iTTAtMkMtNS04LTE1LTEzLTE1LTIzQy0xNS0zMC0xMS0zNC03LTM0Qy0zLTM0LTEtMzEgMC0yNkMxLTMxIDMtMzQgNy0zNEMxMS0zNCAxNS0zMCAxNS0yM0MxNS0xMyA1LTggMC0yWiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEzNSkiIGZpbGw9IiM1RTM4OUUiIGQ9Ik0wLTJDLTUtOC0xNS0xMy0xNS0yM0MtMTUtMzAtMTEtMzQtNy0zNEMtMy0zNC0xLTMxIDAtMjZDMS0zMSAzLTM0IDctMzRDMTEtMzQgMTUtMzAgMTUtMjNDMTUtMTMgNS04IDAtMloiLz48cGF0aCB0cmFuc2Zvcm09InJvdGF0ZSgyMjUpIiBmaWxsPSIjM0I5RTQ0IiBkPSJNMC0yQy01LTgtMTUtMTMtMTUtMjNDLTE1LTMwLTExLTM0LTctMzRDLTMtMzQtMS0zMSAwLTI2QzEtMzEgMy0zNCA3LTM0QzExLTM0IDE1LTMwIDE1LTIzQzE1LTEzIDUtOCAwLTJaIi8+PHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMzE1KSIgZmlsbD0iIzVFMzg5RSIgZD0iTTAtMkMtNS04LTE1LTEzLTE1LTIzQy0xNS0zMC0xMS0zNC03LTM0Qy0zLTM0LTEtMzEgMC0yNkMxLTMxIDMtMzQgNy0zNEMxMS0zNCAxNS0zMCAxNS0yM0MxNS0xMyA1LTggMC0yWiIvPjwvZz48ZyBmaWxsPSIjZmZmIiBzdHJva2U9IiMzYjI2NTYiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHBhaW50LW9yZGVyPSJzdHJva2UiPjxwYXRoIGQ9Ik01OCAyMmgxMGMyIDE0IDIyIDE4IDIyIDM3IDAgNy0zIDEzLTcgMTcgMS0xNC02LTIwLTE1LTIzdjMyYzAgOS04IDE1LTE3IDE1LTggMC0xNC00LTE0LTExIDAtOCA4LTE0IDE3LTE0IDEuNSAwIDMgMCA0IC41eiIvPjwvZz48L3N2Zz4K
 // @match        https://boards.4chan.org/*/thread/*
@@ -21,9 +21,11 @@
   // src/parser.ts
   var SOUND_TAG = /(.*?)[[({](?:audio|sound)[ =:|$](.*?)[\])}]/gi;
   var MUSIC_URL = /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|vocaroo\.com|voca\.ro)\/[^\s<>"']+/i;
+  var MUSIC_URLS = new RegExp(MUSIC_URL, "gi");
   var VOCAROO_URL = /(?:vocaroo\.com|voca\.ro)\/(?:(?:embed|i)\/)?(\w{10,12})\b/i;
   var VIDEO_ID = /^[\w-]{11}$/;
   var ALLOWED_HOSTS = ["4cdn.org", "catbox.moe", "dmca.gripe", "lewd.se", "pomf.cat", "zz.ht", "zz.fo"];
+  var INLINED = ".inline, .inlined";
   function parseStart(value) {
     const match = value?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
     if (!match) return 0;
@@ -56,9 +58,7 @@
     return id ? { id: `vocaroo:${id}`, kind: "vocaroo", source: id, title: `Vocaroo: ${id}`, start: 0 } : null;
   }
   function findMusicLinks(text) {
-    return [...text.matchAll(new RegExp(MUSIC_URL, "gi"))].flatMap(
-      ([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? []
-    );
+    return [...text.matchAll(MUSIC_URLS)].flatMap(([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? []);
   }
   function isAllowedHost(hostname) {
     return ALLOWED_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
@@ -88,7 +88,7 @@
         text += `
 ${child.href}
 `;
-      } else if (child instanceof HTMLElement && !child.matches(".inline, .inlined, iframe")) {
+      } else if (child instanceof HTMLElement && !child.matches(`${INLINED}, iframe`)) {
         text += readMessage(child);
       }
     }
@@ -160,26 +160,57 @@ ${child.href}
     }
   };
 
+  // src/players/embed.ts
+  var Embed = class {
+    constructor(className, origin, onMessage) {
+      this.origin = origin;
+      this.element.className = className;
+      window.addEventListener("message", ({ origin: origin2, data }) => {
+        if (origin2 === this.origin && this.frame) onMessage(data);
+      });
+    }
+    origin;
+    element = document.createElement("div");
+    frame = null;
+    sequence = 0;
+    /** Identifies the open frame, so that messages from closed frames are ignored. */
+    get id() {
+      return `chantunes-${this.sequence}`;
+    }
+    /** Replaces the open frame. `configure` sets the address and permissions before the frame starts to load. */
+    open(configure) {
+      this.close();
+      this.sequence += 1;
+      this.frame = document.createElement("iframe");
+      configure(this.frame);
+      this.element.append(this.frame);
+    }
+    close() {
+      this.frame?.remove();
+      this.frame = null;
+    }
+    post(message) {
+      this.frame?.contentWindow?.postMessage(message, this.origin);
+    }
+  };
+
   // src/players/vocaroo.ts
   var ORIGIN = "https://vocaroo.com";
   var VocarooPlayer = class {
     constructor(events) {
       this.events = events;
-      this.element.className = "recording";
-      window.addEventListener("message", (event) => this.receive(event));
     }
     events;
-    element = document.createElement("div");
-    frame = null;
-    sequence = 0;
+    embed = new Embed("recording", ORIGIN, (data) => {
+      this.receive(data);
+    });
+    element = this.embed.element;
     volume = 1;
     load(track) {
-      this.unload();
-      this.sequence += 1;
-      this.frame = document.createElement("iframe");
-      this.frame.allow = "autoplay";
-      this.frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.frameName}`;
-      this.element.append(this.frame);
+      this.embed.open((frame) => {
+        frame.allow = "autoplay";
+        frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.embed.id}`;
+      });
     }
     play() {
       this.send({ type: "play" });
@@ -195,26 +226,22 @@ ${child.href}
       this.send({ type: "volume", value: volume });
     }
     unload() {
-      this.frame?.remove();
-      this.frame = null;
-    }
-    get frameName() {
-      return `chantunes-${this.sequence}`;
+      this.embed.close();
     }
     send(command) {
-      this.frame?.contentWindow?.postMessage({ ...command, frame: this.frameName }, ORIGIN);
+      this.embed.post({ ...command, frame: this.embed.id });
     }
-    receive({ origin, data }) {
-      if (origin !== ORIGIN || !this.frame || data?.frame !== this.frameName) return;
-      switch (data.type) {
+    receive(message) {
+      if (message?.frame !== this.embed.id) return;
+      switch (message.type) {
         case "ready":
           this.setVolume(this.volume);
           break;
         case "playing":
-          this.events.onPlaying(data.playing);
+          this.events.onPlaying(message.playing);
           break;
         case "progress":
-          this.events.onProgress(data.current, data.duration);
+          this.events.onProgress(message.current, message.duration);
           break;
         case "ended":
           this.events.onEnded();
@@ -236,14 +263,11 @@ ${child.href}
   var YouTubePlayer = class {
     constructor(events) {
       this.events = events;
-      this.element.className = "video";
-      window.addEventListener("message", (event) => this.receive(event));
     }
     events;
-    element = document.createElement("div");
-    frame = null;
+    embed = new Embed("video", ORIGIN2, (data) => this.receive(data));
+    element = this.embed.element;
     handshake = 0;
-    sequence = 0;
     volume = 1;
     state = -1;
     info = {};
@@ -259,15 +283,13 @@ ${child.href}
       if (track.start) params.set("start", String(track.start));
       if (track.kind === "youtube-playlist") params.set("list", track.source);
       const path = track.kind === "youtube-playlist" ? "videoseries" : track.source;
-      const frame = document.createElement("iframe");
-      frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-      frame.allowFullscreen = true;
-      frame.referrerPolicy = "strict-origin-when-cross-origin";
-      frame.src = `${ORIGIN2}/embed/${path}?${params}`;
-      frame.addEventListener("load", () => this.listen());
-      this.sequence += 1;
-      this.frame = frame;
-      this.element.append(frame);
+      this.embed.open((frame) => {
+        frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = "strict-origin-when-cross-origin";
+        frame.src = `${ORIGIN2}/embed/${path}?${params}`;
+        frame.addEventListener("load", () => this.listen());
+      });
     }
     play() {
       this.command("playVideo");
@@ -284,13 +306,9 @@ ${child.href}
     }
     unload() {
       window.clearInterval(this.handshake);
-      this.frame?.remove();
-      this.frame = null;
+      this.embed.close();
       this.state = -1;
       this.info = {};
-    }
-    get messageId() {
-      return `chantunes-${this.sequence}`;
     }
     /** The embed answers only once its own script is ready, so the greeting is repeated until then. */
     listen() {
@@ -302,20 +320,17 @@ ${child.href}
       this.post({ event: "command", func, args });
     }
     post(message) {
-      this.frame?.contentWindow?.postMessage(
-        JSON.stringify({ ...message, id: this.messageId, channel: "widget" }),
-        ORIGIN2
-      );
+      this.embed.post(JSON.stringify({ ...message, id: this.embed.id, channel: "widget" }));
     }
-    receive({ origin, data }) {
-      if (origin !== ORIGIN2 || typeof data !== "string" || !this.frame) return;
+    receive(data) {
+      if (typeof data !== "string") return;
       let message;
       try {
         message = JSON.parse(data);
       } catch {
         return;
       }
-      if (message.id !== this.messageId) return;
+      if (message.id !== this.embed.id) return;
       window.clearInterval(this.handshake);
       switch (message.event) {
         case "onReady":
@@ -350,85 +365,71 @@ ${child.href}
 
   // src/playlist.ts
   var Playlist = class {
+    constructor(modes) {
+      this.modes = modes;
+    }
+    modes;
     tracks = [];
     current = null;
-    shuffle = false;
-    repeat = "all";
-    byId = /* @__PURE__ */ new Map();
+    ids = /* @__PURE__ */ new Set();
     failed = /* @__PURE__ */ new Set();
     history = [];
     /** Adds the tracks that are not in the playlist yet and returns them. */
     add(tracks) {
       const added = [];
       for (const track of tracks) {
-        if (this.byId.has(track.id)) continue;
-        this.byId.set(track.id, track);
+        if (this.ids.has(track.id)) continue;
+        this.ids.add(track.id);
         this.tracks.push(track);
         added.push(track);
       }
       return added;
-    }
-    get(id) {
-      return this.byId.get(id);
     }
     select(track) {
       if (this.current && this.current !== track) this.history.push(this.current);
       this.current = track;
     }
     markFailed(track) {
-      this.failed.add(track.id);
+      this.failed.add(track);
     }
     markPlayable(track) {
-      this.failed.delete(track.id);
+      this.failed.delete(track);
     }
     /** The track to play next. `automatic` is true when the current track ended by itself. */
     next(automatic = false) {
-      if (automatic && this.repeat === "one" && this.current && !this.failed.has(this.current.id)) {
-        return this.current;
-      }
-      const playable = this.tracks.filter((track) => !this.failed.has(track.id));
-      if (this.shuffle) return this.nextShuffled(playable);
-      const index = this.current ? this.tracks.indexOf(this.current) : -1;
-      const following = playable.find((track) => this.tracks.indexOf(track) > index);
-      if (following) return following;
-      return automatic && this.repeat === "none" ? null : playable[0] ?? null;
+      const { repeat, shuffle } = this.modes;
+      if (automatic && repeat === "one" && this.current && this.isPlayable(this.current)) return this.current;
+      const mayRestart = !automatic || repeat !== "none";
+      if (shuffle) return this.nextShuffled(mayRestart);
+      const following = this.tracks.slice(this.currentIndex + 1).find(this.isPlayable);
+      return following ?? (mayRestart ? this.tracks.find(this.isPlayable) : null) ?? null;
     }
     previous() {
-      const last = this.history.pop();
-      if (last) {
+      const last = this.history.findLastIndex(this.isPlayable);
+      if (last >= 0) {
+        const [track = null] = this.history.splice(last);
         this.current = null;
-        return last;
+        return track;
       }
-      const index = this.current ? this.tracks.indexOf(this.current) : 0;
-      return this.tracks[index - 1] ?? this.tracks.at(-1) ?? null;
+      const preceding = this.tracks.slice(0, Math.max(0, this.currentIndex)).findLast(this.isPlayable);
+      return preceding ?? this.tracks.findLast(this.isPlayable) ?? null;
     }
-    nextShuffled(playable) {
+    get currentIndex() {
+      return this.current ? this.tracks.indexOf(this.current) : -1;
+    }
+    isPlayable = (track) => !this.failed.has(track);
+    nextShuffled(mayRestart) {
+      const playable = this.tracks.filter(this.isPlayable);
       const played = /* @__PURE__ */ new Set([...this.history, this.current]);
       let candidates = playable.filter((track) => !played.has(track));
       if (!candidates.length) {
+        if (!mayRestart) return null;
         this.history = [];
         candidates = playable.filter((track) => track !== this.current);
       }
       return candidates[Math.floor(Math.random() * candidates.length)] ?? playable[0] ?? null;
     }
   };
-
-  // src/settings.ts
-  var KEY = "settings";
-  var DEFAULTS = {
-    volume: 0.7,
-    shuffle: false,
-    repeat: "all",
-    follow: false,
-    collapsed: false,
-    bounds: null
-  };
-  async function loadSettings() {
-    return { ...DEFAULTS, ...await GM.getValue(KEY, {}) };
-  }
-  function saveSettings(settings) {
-    void GM.setValue(KEY, { ...settings });
-  }
 
   // src/titles.ts
   var CACHE_KEY = "titles";
@@ -506,6 +507,23 @@ ${child.href}
     }
   };
 
+  // src/settings.ts
+  var KEY = "settings";
+  var DEFAULTS = {
+    volume: 0.7,
+    shuffle: false,
+    repeat: "all",
+    follow: false,
+    collapsed: false,
+    bounds: null
+  };
+  async function loadSettings() {
+    return { ...DEFAULTS, ...await GM.getValue(KEY, {}) };
+  }
+  function saveSettings(settings) {
+    void GM.setValue(KEY, { ...settings });
+  }
+
   // src/ui/icons.ts
   var PATHS = {
     music: "M9 3v10.55A4 4 0 1 0 11 17V7h8v6.55A4 4 0 1 0 21 17V3z",
@@ -535,6 +553,7 @@ ${child.href}
   }
 
   // src/ui/styles.ts
+  var SIZE = { width: 380, height: 560, minWidth: 280, minHeight: 320 };
   var styles = `
 :host { all: initial; }
 :host([hidden]) { display: none; }
@@ -542,7 +561,7 @@ ${child.href}
 [hidden] { display: none !important; }
 .window {
   position: fixed; z-index: 1000; display: flex; flex-direction: column;
-  width: 380px; height: 560px; min-width: 280px; min-height: 320px;
+  width: ${SIZE.width}px; height: ${SIZE.height}px; min-width: ${SIZE.minWidth}px; min-height: ${SIZE.minHeight}px;
   max-width: 100vw; max-height: 100vh; overflow: hidden;
   color: var(--text); background: var(--background); border: 1px solid var(--border);
   border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .35);
@@ -587,13 +606,11 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
 `;
 
   // src/ui/window.ts
-  var REPEAT_LABELS = {
-    all: "Repeat: all",
-    one: "Repeat: one track",
-    none: "Repeat: off"
+  var REPEAT = {
+    all: { label: "Repeat: all", next: "one" },
+    one: { label: "Repeat: one track", next: "none" },
+    none: { label: "Repeat: off", next: "all" }
   };
-  var MIN_WIDTH = 280;
-  var MIN_HEIGHT = 320;
   function clamp(value, min, max) {
     return Math.max(min, Math.min(value, max));
   }
@@ -621,7 +638,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     target.title = label;
     target.setAttribute("aria-label", label);
   }
-  function slider(label, max, step, onInput) {
+  function slider(label, max, step, onInput, onChange) {
     const input = element("input");
     input.type = "range";
     input.min = "0";
@@ -629,6 +646,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     input.step = String(step);
     setLabel(input, label);
     input.addEventListener("input", () => onInput(Number(input.value)));
+    input.addEventListener("change", () => onChange(Number(input.value)));
     return input;
   }
   var PlayerWindow = class {
@@ -636,12 +654,27 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.settings = settings;
       this.actions = actions;
       this.playButton = iconButton("play", "Play", () => actions.onPlayPause());
-      this.shuffleButton = iconButton("shuffle", "Shuffle", () => actions.onShuffle());
-      this.repeatButton = iconButton("repeat", "Repeat", () => actions.onRepeat());
-      this.followButton = iconButton("follow", "Follow thread", () => actions.onFollow());
-      this.collapseButton = iconButton("collapse", "Collapse", () => this.toggleCollapsed());
-      this.seekBar = slider("Position", 0, 1, (value) => actions.onSeek(value));
-      this.volumeBar = slider("Volume", 1, 0.01, (value) => actions.onVolume(value));
+      this.shuffleButton = iconButton("shuffle", "Shuffle", () => this.change({ shuffle: !settings.shuffle }));
+      this.repeatButton = iconButton("repeat", "Repeat", () => this.change({ repeat: REPEAT[settings.repeat].next }));
+      this.followButton = iconButton("follow", "Follow thread", () => this.change({ follow: !settings.follow }));
+      this.collapseButton = iconButton("collapse", "Collapse", () => {
+        this.change({ collapsed: !settings.collapsed });
+        this.keepOnScreen();
+      });
+      this.seekBar = slider(
+        "Position",
+        0,
+        1,
+        (seconds) => this.showElapsed(seconds),
+        (seconds) => actions.onSeek(seconds)
+      );
+      this.volumeBar = slider(
+        "Volume",
+        1,
+        0.01,
+        (volume) => actions.onVolume(volume),
+        (volume) => this.change({ volume })
+      );
       const titlebar = element(
         "div",
         "titlebar",
@@ -684,10 +717,8 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       document.body.append(this.host);
       this.volumeBar.value = String(settings.volume);
       this.onDrag(titlebar, (x, y, start) => this.moveTo(start.left + x, start.top + y));
-      this.root.addEventListener("pointerup", () => this.saveBounds());
       window.addEventListener("resize", () => this.isOpen && this.keepOnScreen());
-      this.renderCollapsed();
-      this.renderModes();
+      this.renderSettings();
     }
     settings;
     actions;
@@ -752,9 +783,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.stage.replaceChildren(media);
       this.stage.hidden = track.kind === "sound" && !track.image;
       this.stage.classList.toggle("video-active", track.kind !== "sound");
-      this.currentRow?.classList.remove("current");
-      this.currentRow = this.rows.get(track.id);
-      this.currentRow?.classList.add("current");
+      this.markCurrent(this.rows.get(track.id));
       this.currentRow?.classList.remove("failed");
       this.currentRow?.scrollIntoView({ block: "nearest" });
       this.setProgress(0, 0);
@@ -763,8 +792,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.title.textContent = this.title.title = "ChanTunes";
       this.stage.replaceChildren();
       this.stage.hidden = true;
-      this.currentRow?.classList.remove("current");
-      this.currentRow = void 0;
+      this.markCurrent(void 0);
       this.setProgress(0, 0);
       this.setPlaying(false);
     }
@@ -781,28 +809,33 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     }
     setProgress(current, duration) {
       this.seekBar.max = String(Math.floor(duration));
-      this.seekBar.value = String(current);
-      this.elapsed.textContent = formatTime(current);
       this.duration.textContent = formatTime(duration);
+      if (this.seekBar.matches(":active")) return;
+      this.seekBar.value = String(current);
+      this.showElapsed(current);
     }
-    renderModes() {
-      const { shuffle, repeat, follow } = this.settings;
+    showElapsed(seconds) {
+      this.elapsed.textContent = formatTime(seconds);
+    }
+    markCurrent(row) {
+      this.currentRow?.classList.remove("current");
+      this.currentRow = row;
+      row?.classList.add("current");
+    }
+    change(settings) {
+      Object.assign(this.settings, settings);
+      this.renderSettings();
+      saveSettings(this.settings);
+    }
+    renderSettings() {
+      const { shuffle, repeat, follow, collapsed } = this.settings;
       this.shuffleButton.classList.toggle("off", !shuffle);
       setLabel(this.shuffleButton, shuffle ? "Shuffle: on" : "Shuffle: off");
       this.repeatButton.classList.toggle("off", repeat === "none");
       this.repeatButton.classList.toggle("one", repeat === "one");
-      setLabel(this.repeatButton, REPEAT_LABELS[repeat]);
+      setLabel(this.repeatButton, REPEAT[repeat].label);
       this.followButton.classList.toggle("off", !follow);
       setLabel(this.followButton, follow ? "Follow thread: on" : "Follow thread: off");
-    }
-    toggleCollapsed() {
-      this.settings.collapsed = !this.settings.collapsed;
-      this.renderCollapsed();
-      this.keepOnScreen();
-      this.actions.onLayoutChange();
-    }
-    renderCollapsed() {
-      const { collapsed } = this.settings;
       this.root.classList.toggle("collapsed", collapsed);
       this.collapseButton.replaceChildren(icon(collapsed ? "expand" : "collapse"));
       setLabel(this.collapseButton, collapsed ? "Show playlist" : "Hide playlist");
@@ -836,15 +869,16 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       });
       handle.addEventListener("lostpointercapture", () => {
         origin = null;
+        this.saveBounds();
       });
     }
     createGrip(side) {
       const grip = element("div", `grip ${side}`);
       this.onDrag(grip, (x, y, start) => {
         const available = side === "left" ? start.right : window.innerWidth - start.left;
-        const width = clamp(side === "left" ? start.width - x : start.width + x, MIN_WIDTH, available);
+        const width = clamp(side === "left" ? start.width - x : start.width + x, SIZE.minWidth, available);
         this.root.style.width = `${width}px`;
-        this.root.style.height = `${clamp(start.height + y, MIN_HEIGHT, window.innerHeight - start.top)}px`;
+        this.root.style.height = `${clamp(start.height + y, SIZE.minHeight, window.innerHeight - start.top)}px`;
         if (side === "left") this.root.style.left = `${start.right - width}px`;
       });
       return grip;
@@ -862,34 +896,24 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     saveBounds() {
       if (!this.isOpen) return;
       const { left, top, width, height } = this.root.getBoundingClientRect();
-      const expandedHeight = this.settings.collapsed ? this.settings.bounds?.height ?? 560 : height;
-      this.settings.bounds = { left, top, width, height: expandedHeight };
-      this.actions.onLayoutChange();
+      const expandedHeight = this.settings.collapsed ? this.settings.bounds?.height ?? SIZE.height : height;
+      this.change({ bounds: { left, top, width, height: expandedHeight } });
     }
   };
 
   // src/app.ts
-  var REPEAT_ORDER = ["all", "one", "none"];
   var App = class {
     constructor(settings) {
       this.settings = settings;
-      this.playlist.shuffle = settings.shuffle;
-      this.playlist.repeat = settings.repeat;
+      this.playlist = new Playlist(settings);
       this.window = new PlayerWindow(settings, {
         onSelect: (track) => this.play(track),
         onPlayPause: () => this.togglePlay(),
         onNext: () => this.play(this.playlist.next()),
         onPrevious: () => this.play(this.playlist.previous()),
         onSeek: (seconds) => this.active?.seek(seconds),
-        onVolume: (volume) => {
-          this.setVolume(volume);
-          saveSettings(settings);
-        },
-        onShuffle: () => this.toggleShuffle(),
-        onRepeat: () => this.cycleRepeat(),
-        onFollow: () => this.toggleFollow(),
-        onClose: () => this.close(),
-        onLayoutChange: () => saveSettings(settings)
+        onVolume: (volume) => this.setVolume(volume),
+        onClose: () => this.close()
       });
       const events = {
         onPlaying: (playing) => {
@@ -910,7 +934,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.setVolume(settings.volume);
     }
     settings;
-    playlist = new Playlist();
+    playlist;
     titles = new TitleLoader((track) => {
       this.window.updateTitle(track, track === this.playlist.current);
     });
@@ -952,7 +976,8 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.window.close();
     }
     scan(posts) {
-      const added = this.playlist.add([...posts].flatMap(parsePost));
+      const ownPosts = [...posts].filter((post) => !post.closest(INLINED));
+      const added = this.playlist.add(ownPosts.flatMap(parsePost));
       this.window.addTracks(added);
       if (this.titlesRequested) added.forEach((track) => this.titles.request(track));
     }
@@ -999,24 +1024,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.advance(`Skipped "${track.title}": ${reason}`);
     }
     setVolume(volume) {
-      this.settings.volume = volume;
-      Object.values(this.players).forEach((player) => player.setVolume(volume));
-    }
-    toggleShuffle() {
-      this.settings.shuffle = this.playlist.shuffle = !this.playlist.shuffle;
-      this.window.renderModes();
-      saveSettings(this.settings);
-    }
-    toggleFollow() {
-      this.settings.follow = !this.settings.follow;
-      this.window.renderModes();
-      saveSettings(this.settings);
-    }
-    cycleRepeat() {
-      const index = REPEAT_ORDER.indexOf(this.playlist.repeat);
-      this.settings.repeat = this.playlist.repeat = REPEAT_ORDER[(index + 1) % REPEAT_ORDER.length] ?? "all";
-      this.window.renderModes();
-      saveSettings(this.settings);
+      new Set(Object.values(this.players)).forEach((player) => player.setVolume(volume));
     }
   };
 
@@ -1050,12 +1058,15 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
   }
   function connectRecording() {
     const frame = location.hash.slice(1);
-    new MutationObserver((_, observer) => {
+    const observer = new MutationObserver(connectAudio);
+    function connectAudio() {
       const audio = document.querySelector("audio");
       if (!audio) return;
       observer.disconnect();
       connect(audio, frame);
-    }).observe(document, { childList: true, subtree: true });
+    }
+    observer.observe(document, { childList: true, subtree: true });
+    connectAudio();
   }
   function connect(audio, frame) {
     const send = (event) => window.parent.postMessage({ ...event, frame }, PAGE_ORIGIN);

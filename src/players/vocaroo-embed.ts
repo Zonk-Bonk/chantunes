@@ -22,12 +22,15 @@ export function isRecordingEmbed(): boolean {
 
 export function connectRecording(): void {
   const frame = location.hash.slice(1);
-  new MutationObserver((_, observer) => {
+  const observer = new MutationObserver(connectAudio);
+  function connectAudio(): void {
     const audio = document.querySelector('audio');
     if (!audio) return;
     observer.disconnect();
     connect(audio, frame);
-  }).observe(document, { childList: true, subtree: true });
+  }
+  observer.observe(document, { childList: true, subtree: true });
+  connectAudio();
 }
 
 function connect(audio: HTMLAudioElement, frame: string): void {

@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Playlist } from '../src/playlist';
+import type { RepeatMode } from '../src/settings';
 import type { Track } from '../src/types';
 
 const track = (id: string): Track => ({ id, kind: 'youtube', source: id, title: id, postId: '1', start: 0 });
 
 describe('Playlist', () => {
   let playlist: Playlist;
+  let modes: { shuffle: boolean; repeat: RepeatMode };
   const [a, b, c] = [track('a'), track('b'), track('c')];
 
   beforeEach(() => {
-    playlist = new Playlist();
+    modes = { shuffle: false, repeat: 'all' };
+    playlist = new Playlist(modes);
     playlist.add([a, b, c]);
   });
 
@@ -20,13 +23,13 @@ describe('Playlist', () => {
   it('wraps around, unless repeat is off', () => {
     playlist.select(c);
     expect(playlist.next(true)).toBe(a);
-    playlist.repeat = 'none';
+    modes.repeat = 'none';
     expect(playlist.next(true)).toBeNull();
     expect(playlist.next()).toBe(a);
   });
 
   it('skips failed tracks and stops when all have failed', () => {
-    playlist.repeat = 'one';
+    modes.repeat = 'one';
     playlist.select(a);
     playlist.markFailed(a);
     playlist.markFailed(b);
@@ -36,7 +39,7 @@ describe('Playlist', () => {
   });
 
   it('plays every track once per shuffle round', () => {
-    playlist.shuffle = true;
+    modes.shuffle = true;
     const seen = new Set<string>();
     for (let i = 0; i < 3; i += 1) {
       const next = playlist.next()!;
@@ -48,6 +51,22 @@ describe('Playlist', () => {
 
   it('goes back through the history', () => {
     playlist.select(a);
+    playlist.select(c);
+    expect(playlist.previous()).toBe(a);
+  });
+
+  it('stops after one shuffle round when repeat is off', () => {
+    modes.shuffle = true;
+    modes.repeat = 'none';
+    for (const track of [a, b, c]) playlist.select(track);
+    expect(playlist.next(true)).toBeNull();
+    expect(playlist.next()).not.toBeNull();
+  });
+
+  it('skips failed tracks when going back', () => {
+    playlist.select(a);
+    playlist.select(b);
+    playlist.markFailed(b);
     playlist.select(c);
     expect(playlist.previous()).toBe(a);
   });

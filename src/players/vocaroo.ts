@@ -1,27 +1,24 @@
 import type { Player, PlayerEvents, Track } from '../types';
+import { Embed } from './embed';
 import type { RecordingCommand, RecordingEvent, RecordingMessage } from './vocaroo-embed';
 
 const ORIGIN = 'https://vocaroo.com';
 
 /** Controls Vocaroo's embedded player through the part of ChanTunes that runs inside it. */
 export class VocarooPlayer implements Player {
-  readonly element = document.createElement('div');
-  private frame: HTMLIFrameElement | null = null;
-  private sequence = 0;
+  private readonly embed = new Embed('recording', ORIGIN, (data) => {
+    this.receive(data as RecordingMessage<RecordingEvent> | null);
+  });
+  readonly element = this.embed.element;
   private volume = 1;
 
-  constructor(private readonly events: PlayerEvents) {
-    this.element.className = 'recording';
-    window.addEventListener('message', (event) => this.receive(event));
-  }
+  constructor(private readonly events: PlayerEvents) {}
 
   load(track: Track): void {
-    this.unload();
-    this.sequence += 1;
-    this.frame = document.createElement('iframe');
-    this.frame.allow = 'autoplay';
-    this.frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.frameName}`;
-    this.element.append(this.frame);
+    this.embed.open((frame) => {
+      frame.allow = 'autoplay';
+      frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.embed.id}`;
+    });
   }
 
   play(): void {
@@ -42,29 +39,24 @@ export class VocarooPlayer implements Player {
   }
 
   unload(): void {
-    this.frame?.remove();
-    this.frame = null;
-  }
-
-  private get frameName(): string {
-    return `chantunes-${this.sequence}`;
+    this.embed.close();
   }
 
   private send(command: RecordingCommand): void {
-    this.frame?.contentWindow?.postMessage({ ...command, frame: this.frameName }, ORIGIN);
+    this.embed.post({ ...command, frame: this.embed.id });
   }
 
-  private receive({ origin, data }: MessageEvent<RecordingMessage<RecordingEvent>>): void {
-    if (origin !== ORIGIN || !this.frame || data?.frame !== this.frameName) return;
-    switch (data.type) {
+  private receive(message: RecordingMessage<RecordingEvent> | null): void {
+    if (message?.frame !== this.embed.id) return;
+    switch (message.type) {
       case 'ready':
         this.setVolume(this.volume);
         break;
       case 'playing':
-        this.events.onPlaying(data.playing);
+        this.events.onPlaying(message.playing);
         break;
       case 'progress':
-        this.events.onProgress(data.current, data.duration);
+        this.events.onProgress(message.current, message.duration);
         break;
       case 'ended':
         this.events.onEnded();

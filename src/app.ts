@@ -1,17 +1,15 @@
-import { parsePost } from './parser';
+import { INLINED, parsePost } from './parser';
 import { SoundPlayer } from './players/sound';
 import { VocarooPlayer } from './players/vocaroo';
 import { YouTubePlayer } from './players/youtube';
-import { Playlist, type RepeatMode } from './playlist';
-import { saveSettings, type Settings } from './settings';
+import { Playlist } from './playlist';
+import type { Settings } from './settings';
 import { TitleLoader } from './titles';
 import type { Player, PlayerEvents, Track } from './types';
 import { PlayerWindow } from './ui/window';
 
-const REPEAT_ORDER: RepeatMode[] = ['all', 'one', 'none'];
-
 export class App {
-  private readonly playlist = new Playlist();
+  private readonly playlist: Playlist;
   private readonly titles = new TitleLoader((track) => {
     this.window.updateTitle(track, track === this.playlist.current);
   });
@@ -22,23 +20,15 @@ export class App {
   private titlesRequested = false;
 
   constructor(private readonly settings: Settings) {
-    this.playlist.shuffle = settings.shuffle;
-    this.playlist.repeat = settings.repeat;
+    this.playlist = new Playlist(settings);
     this.window = new PlayerWindow(settings, {
       onSelect: (track) => this.play(track),
       onPlayPause: () => this.togglePlay(),
       onNext: () => this.play(this.playlist.next()),
       onPrevious: () => this.play(this.playlist.previous()),
       onSeek: (seconds) => this.active?.seek(seconds),
-      onVolume: (volume) => {
-        this.setVolume(volume);
-        saveSettings(settings);
-      },
-      onShuffle: () => this.toggleShuffle(),
-      onRepeat: () => this.cycleRepeat(),
-      onFollow: () => this.toggleFollow(),
+      onVolume: (volume) => this.setVolume(volume),
       onClose: () => this.close(),
-      onLayoutChange: () => saveSettings(settings),
     });
 
     const events: PlayerEvents = {
@@ -98,7 +88,8 @@ export class App {
   }
 
   private scan(posts: Iterable<Element>): void {
-    const added = this.playlist.add([...posts].flatMap(parsePost));
+    const ownPosts = [...posts].filter((post) => !post.closest(INLINED));
+    const added = this.playlist.add(ownPosts.flatMap(parsePost));
     this.window.addTracks(added);
     if (this.titlesRequested) added.forEach((track) => this.titles.request(track));
   }
@@ -151,26 +142,6 @@ export class App {
   }
 
   private setVolume(volume: number): void {
-    this.settings.volume = volume;
-    Object.values(this.players).forEach((player) => player.setVolume(volume));
-  }
-
-  private toggleShuffle(): void {
-    this.settings.shuffle = this.playlist.shuffle = !this.playlist.shuffle;
-    this.window.renderModes();
-    saveSettings(this.settings);
-  }
-
-  private toggleFollow(): void {
-    this.settings.follow = !this.settings.follow;
-    this.window.renderModes();
-    saveSettings(this.settings);
-  }
-
-  private cycleRepeat(): void {
-    const index = REPEAT_ORDER.indexOf(this.playlist.repeat);
-    this.settings.repeat = this.playlist.repeat = REPEAT_ORDER[(index + 1) % REPEAT_ORDER.length] ?? 'all';
-    this.window.renderModes();
-    saveSettings(this.settings);
+    new Set(Object.values(this.players)).forEach((player) => player.setVolume(volume));
   }
 }
