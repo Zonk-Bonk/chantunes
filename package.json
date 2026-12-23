@@ -1,0 +1,21 @@
+{
+  "name": "chantunes",
+  "version": "0.1.0",
+  "description": "Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.",
+  "type": "module",
+  "license": "CC0-1.0",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,31 @@
+# ChanTunes
+
+A userscript that turns 4chan threads into a playlist. It collects the music from a thread and plays it in a small window.
+
+- YouTube links from all posts: videos, shorts, live streams and playlists
+- Sound posts: files named `title[sound=files.catbox.moe%2Fabc.mp3].png`
+- New posts are added while the thread is open
+- Shuffle, repeat, seeking and volume
+- The close button stops the music and removes the window
+
+## Install
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonkey](https://violentmonkey.github.io/).
+2. Install [chantunes.user.js](https://github.com/Zonk-Bonk/chantunes/releases/latest/download/chantunes.user.js).
+
+With [4chan-neXT](https://github.com/cercos/4chan-neXT) or 4chan X, a music note appears in the header. Without them, a [Music] link appears next to [Settings] at the top and bottom of the page.
+
+Videos whose owners do not allow embedding are marked in the playlist and skipped. Sounds are only loaded from known file hosts, listed in [src/parser.ts](src/parser.ts).
+
+## Development
+
+```sh
+npm install
+npm test
+npm run typecheck
+npm run build   # writes dist/chantunes.user.js
+```
+
+## Credits
+
+Inspired by [4chan sounds player](https://github.com/rcc11/4chan-sounds-player) by RCC. Released under [CC0 1.0](LICENSE).

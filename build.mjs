@@ -1,0 +1,34 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { build } from 'esbuild';
+
+const { version, description } = JSON.parse(await readFile('package.json', 'utf8'));
+const releases = 'https://github.com/Zonk-Bonk/chantunes/releases/latest/download';
+
+const header = `// ==UserScript==
+// @name         ChanTunes
+// @namespace    https://github.com/Zonk-Bonk/chantunes
+// @version      ${version}
+// @description  ${description}
+// @match        https://boards.4chan.org/*/thread/*
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.xmlHttpRequest
+// @connect      www.youtube.com
+// @run-at       document-start
+// @noframes
+// @updateURL    ${releases}/chantunes.meta.js
+// @downloadURL  ${releases}/chantunes.user.js
+// ==/UserScript==
+`;
+
+await mkdir('dist', { recursive: true });
+await build({
+  entryPoints: ['src/main.ts'],
+  bundle: true,
+  format: 'iife',
+  target: 'firefox115',
+  charset: 'utf8',
+  banner: { js: header },
+  outfile: 'dist/chantunes.user.js',
+});
+await writeFile('dist/chantunes.meta.js', header);
