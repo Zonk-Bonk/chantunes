@@ -21,7 +21,7 @@ describe('YouTubePlayer', () => {
   afterEach(() => player.unload());
 
   it('reports the end of a video once', () => {
-    player.load(track('youtube'));
+    player.load(track('youtube'), 0);
     sendFromYouTube('infoDelivery', { playerState: PLAYING });
     sendFromYouTube('infoDelivery', { playerState: ENDED });
     sendFromYouTube('infoDelivery', { playerState: ENDED });
@@ -29,7 +29,7 @@ describe('YouTubePlayer', () => {
   });
 
   it('reports the end of a YouTube playlist only after its last video', () => {
-    player.load(track('youtube-playlist'));
+    player.load(track('youtube-playlist'), 0);
     sendFromYouTube('infoDelivery', { playlist: ['a', 'b'], playlistIndex: 0, playerState: PLAYING });
     sendFromYouTube('infoDelivery', { playerState: ENDED });
     expect(events.onEnded).not.toHaveBeenCalled();
@@ -39,9 +39,17 @@ describe('YouTubePlayer', () => {
     expect(events.onEnded).toHaveBeenCalledTimes(1);
   });
 
+  it('continues a YouTube playlist at the video that played last', () => {
+    player.load(track('youtube-playlist'), 0);
+    sendFromYouTube('infoDelivery', { playlist: ['first', 'second'], playlistIndex: 1, playerState: PLAYING });
+    player.unload();
+    player.load(track('youtube-playlist'), 42.7);
+    expect(player.element.querySelector('iframe')!.src).toMatch(/embed\/second\?.*start=42&list=a$/);
+  });
+
   it('ignores late messages from the previous video', () => {
-    player.load(track('youtube'));
-    player.load(track('youtube'));
+    player.load(track('youtube'), 0);
+    player.load(track('youtube'), 0);
     sendFromYouTube('infoDelivery', { playerState: ENDED }, 1);
     expect(events.onEnded).not.toHaveBeenCalled();
   });

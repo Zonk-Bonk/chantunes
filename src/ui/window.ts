@@ -228,13 +228,9 @@ export class PlayerWindow {
     this.setProgress(0, 0);
   }
 
-  clearTrack(): void {
-    this.title.textContent = this.title.title = 'ChanTunes';
+  clearMedia(): void {
     this.stage.replaceChildren();
     this.stage.hidden = true;
-    this.markCurrent(undefined);
-    this.setProgress(0, 0);
-    this.setPlaying(false);
   }
 
   markFailed(track: Track): void {

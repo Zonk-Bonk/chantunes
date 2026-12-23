@@ -75,6 +75,18 @@ describe('App', () => {
     expect(tracks()).toHaveLength(2);
   });
 
+  it('continues at the same position after it was closed', () => {
+    tracks()[1]!.click();
+    sendFromYouTube('infoDelivery', { currentTime: 151, duration: 200 });
+    button('Stop and close').click();
+    app.toggle();
+    expect(openVideo()).toBeUndefined();
+
+    button('Play').click();
+    expect(openVideo()).toBe(SECOND);
+    expect(host().shadowRoot!.querySelector('iframe')!.src).toContain('start=151');
+  });
+
   it('adds the music of new posts', async () => {
     addPost(3, THIRD);
     await vi.waitFor(() => expect(tracks()).toHaveLength(3));

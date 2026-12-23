@@ -21,10 +21,11 @@ export class SoundPlayer implements Player {
     });
   }
 
-  load(track: Track): void {
+  load(track: Track, start: number): void {
     this.image.hidden = !track.image;
     if (track.image) this.image.src = track.image;
     this.audio.src = track.source;
+    this.audio.currentTime = start;
     this.play();
   }
 

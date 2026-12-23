@@ -17,6 +17,8 @@ export class App {
   private readonly players: Record<Track['kind'], Player>;
   private active: Player | null = null;
   private playing = false;
+  /** Seconds played of the current track, kept while the window is closed. */
+  private position = 0;
   private titlesRequested = false;
 
   constructor(private readonly settings: Settings) {
@@ -36,8 +38,16 @@ export class App {
         this.playing = playing;
         this.window.setPlaying(playing);
       },
-      onProgress: (current, duration) => this.window.setProgress(current, duration),
-      onEnded: () => this.advance(),
+      onProgress: (current, duration) => {
+        // Keeps the position when closing the window resets the audio to 0.
+        if (!this.active) return;
+        this.position = current;
+        this.window.setProgress(current, duration);
+      },
+      onEnded: () => {
+        this.position = 0;
+        this.advance();
+      },
       onError: (message) => this.skipFailed(message),
     };
     const youtube = new YouTubePlayer(events);
@@ -80,9 +90,9 @@ export class App {
   private close(): void {
     this.active?.unload();
     this.active = null;
-    this.playlist.current = null;
     this.playing = false;
-    this.window.clearTrack();
+    this.window.setPlaying(false);
+    this.window.clearMedia();
     this.window.showMessage('');
     this.window.close();
   }
@@ -94,17 +104,18 @@ export class App {
     if (this.titlesRequested) added.forEach((track) => this.titles.request(track));
   }
 
-  private play(track: Track | null, message = ''): void {
+  private play(track: Track | null, message = '', start = track?.start ?? 0): void {
     if (!track) return;
     const player = this.players[track.kind];
     if (this.active !== player) this.active?.unload();
     this.active = player;
+    this.position = start;
     if (this.settings.follow && track !== this.playlist.current) this.showPost(track);
     this.playlist.select(track);
     this.playlist.markPlayable(track);
     this.window.showMessage(message);
     this.window.showTrack(track, player.element);
-    player.load(track);
+    player.load(track, start);
   }
 
   /** Jumps like a click on the post number, without adding an entry to the browser history. */
@@ -114,7 +125,9 @@ export class App {
 
   private togglePlay(): void {
     if (!this.active) {
-      this.play(this.playlist.next());
+      const { current } = this.playlist;
+      if (current) this.play(current, '', this.position);
+      else this.play(this.playlist.next());
     } else if (this.playing) {
       this.active.pause();
     } else {

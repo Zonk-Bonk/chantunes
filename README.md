@@ -9,7 +9,7 @@ A userscript that turns 4chan threads into a playlist. It collects the music fro
 - Shuffle, repeat, seeking and volume
 - Follow mode: the page jumps to the post of each new track
 - YouTube's own controls appear only while the mouse is over the video
-- The close button stops the music and removes the window
+- The close button stops the music and removes the window; after reopening, Play continues at the same position
 
 ## Install
 

@@ -11,10 +11,12 @@ export class VocarooPlayer implements Player {
   });
   readonly element = this.embed.element;
   private volume = 1;
+  private start = 0;
 
   constructor(private readonly events: PlayerEvents) {}
 
-  load(track: Track): void {
+  load(track: Track, start: number): void {
+    this.start = start;
     this.embed.open((frame) => {
       frame.allow = 'autoplay';
       frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.embed.id}`;
@@ -51,6 +53,7 @@ export class VocarooPlayer implements Player {
     switch (message.type) {
       case 'ready':
         this.setVolume(this.volume);
+        if (this.start) this.seek(this.start);
         break;
       case 'playing':
         this.events.onPlaying(message.playing);

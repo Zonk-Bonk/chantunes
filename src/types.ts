@@ -21,7 +21,8 @@ export interface PlayerEvents {
 
 export interface Player {
   readonly element: HTMLElement;
-  load(track: Track): void;
+  /** Plays the track from the given second. */
+  load(track: Track, start: number): void;
   play(): void;
   pause(): void;
   seek(seconds: number): void;

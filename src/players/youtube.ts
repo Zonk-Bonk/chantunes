@@ -40,10 +40,12 @@ export class YouTubePlayer implements Player {
   private volume = 1;
   private state = -1;
   private info: Info = {};
+  /** The video of a YouTube playlist that played last. */
+  private playlistVideo = 'videoseries';
 
   constructor(private readonly events: PlayerEvents) {}
 
-  load(track: Track): void {
+  load(track: Track, start: number): void {
     this.unload();
     const params = new URLSearchParams({
       enablejsapi: '1',
@@ -52,10 +54,11 @@ export class YouTubePlayer implements Player {
       rel: '0',
       origin: location.origin,
     });
-    if (track.start) params.set('start', String(track.start));
+    if (start) params.set('start', String(Math.floor(start)));
     if (track.kind === 'youtube-playlist') params.set('list', track.source);
 
-    const path = track.kind === 'youtube-playlist' ? 'videoseries' : track.source;
+    if (!start) this.playlistVideo = 'videoseries';
+    const path = track.kind === 'youtube-playlist' ? this.playlistVideo : track.source;
     this.embed.open((frame) => {
       frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
       frame.allowFullscreen = true;
@@ -133,6 +136,7 @@ export class YouTubePlayer implements Player {
 
   private update(info: Info): void {
     Object.assign(this.info, info);
+    this.playlistVideo = this.info.playlist?.[this.info.playlistIndex ?? 0] ?? this.playlistVideo;
     if (info.currentTime !== undefined || info.duration !== undefined) {
       this.events.onProgress(this.info.currentTime ?? 0, this.info.duration ?? 0);
     }
