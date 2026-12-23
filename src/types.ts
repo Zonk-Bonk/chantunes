@@ -1,8 +1,8 @@
 export interface Track {
   /** Unique per source, so a link posted twice appears once in the playlist. */
   id: string;
-  kind: 'sound' | 'youtube' | 'youtube-playlist';
-  /** Audio URL for sounds, video or playlist ID for YouTube. */
+  kind: 'sound' | 'vocaroo' | 'youtube' | 'youtube-playlist';
+  /** Audio URL for sounds, otherwise the ID on Vocaroo or YouTube. */
   source: string;
   title: string;
   postId: string;

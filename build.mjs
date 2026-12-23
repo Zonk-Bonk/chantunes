@@ -13,6 +13,7 @@ const header = `// ==UserScript==
 // @icon         data:image/svg+xml;base64,${logo}
 // @match        https://boards.4chan.org/*/thread/*
 // @match        https://www.youtube-nocookie.com/embed/*
+// @match        https://vocaroo.com/embed/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest

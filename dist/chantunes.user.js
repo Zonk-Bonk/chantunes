@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         ChanTunes
 // @namespace    https://github.com/Zonk-Bonk/ChanTunes
-// @version      0.3.1
+// @version      0.4.0
 // @description  Userscript that plays the music linked in 4chan threads, with a button in the 4chan-neXT header.
 // @icon         data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4Ij48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2NCA2NCkgc2NhbGUoMS44NSkiPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDQ1KSIgZmlsbD0iIzNCOUU0NCIgZD0iTTAtMkMtNS04LTE1LTEzLTE1LTIzQy0xNS0zMC0xMS0zNC03LTM0Qy0zLTM0LTEtMzEgMC0yNkMxLTMxIDMtMzQgNy0zNEMxMS0zNCAxNS0zMCAxNS0yM0MxNS0xMyA1LTggMC0yWiIvPjxwYXRoIHRyYW5zZm9ybT0icm90YXRlKDEzNSkiIGZpbGw9IiM1RTM4OUUiIGQ9Ik0wLTJDLTUtOC0xNS0xMy0xNS0yM0MtMTUtMzAtMTEtMzQtNy0zNEMtMy0zNC0xLTMxIDAtMjZDMS0zMSAzLTM0IDctMzRDMTEtMzQgMTUtMzAgMTUtMjNDMTUtMTMgNS04IDAtMloiLz48cGF0aCB0cmFuc2Zvcm09InJvdGF0ZSgyMjUpIiBmaWxsPSIjM0I5RTQ0IiBkPSJNMC0yQy01LTgtMTUtMTMtMTUtMjNDLTE1LTMwLTExLTM0LTctMzRDLTMtMzQtMS0zMSAwLTI2QzEtMzEgMy0zNCA3LTM0QzExLTM0IDE1LTMwIDE1LTIzQzE1LTEzIDUtOCAwLTJaIi8+PHBhdGggdHJhbnNmb3JtPSJyb3RhdGUoMzE1KSIgZmlsbD0iIzVFMzg5RSIgZD0iTTAtMkMtNS04LTE1LTEzLTE1LTIzQy0xNS0zMC0xMS0zNC03LTM0Qy0zLTM0LTEtMzEgMC0yNkMxLTMxIDMtMzQgNy0zNEMxMS0zNCAxNS0zMCAxNS0yM0MxNS0xMyA1LTggMC0yWiIvPjwvZz48ZyBmaWxsPSIjZmZmIiBzdHJva2U9IiMzYjI2NTYiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHBhaW50LW9yZGVyPSJzdHJva2UiPjxwYXRoIGQ9Ik01OCAyMmgxMGMyIDE0IDIyIDE4IDIyIDM3IDAgNy0zIDEzLTcgMTcgMS0xNC02LTIwLTE1LTIzdjMyYzAgOS04IDE1LTE3IDE1LTggMC0xNC00LTE0LTExIDAtOCA4LTE0IDE3LTE0IDEuNSAwIDMgMCA0IC41eiIvPjwvZz48L3N2Zz4K
 // @match        https://boards.4chan.org/*/thread/*
 // @match        https://www.youtube-nocookie.com/embed/*
+// @match        https://vocaroo.com/embed/*
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
@@ -19,7 +20,8 @@
 (() => {
   // src/parser.ts
   var SOUND_TAG = /(.*?)[[({](?:audio|sound)[ =:|$](.*?)[\])}]/gi;
-  var YOUTUBE_URL = /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)\/[^\s<>"']+/gi;
+  var MUSIC_URL = /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|vocaroo\.com|voca\.ro)\/[^\s<>"']+/i;
+  var VOCAROO_URL = /(?:vocaroo\.com|voca\.ro)\/(?:(?:embed|i)\/)?(\w{10,12})\b/i;
   var VIDEO_ID = /^[\w-]{11}$/;
   var ALLOWED_HOSTS = ["4cdn.org", "catbox.moe", "dmca.gripe", "lewd.se", "pomf.cat", "zz.ht", "zz.fo"];
   function parseStart(value) {
@@ -49,8 +51,14 @@
     }
     return null;
   }
-  function findYouTubeLinks(text) {
-    return [...text.matchAll(YOUTUBE_URL)].flatMap(([url]) => parseYouTubeUrl(url) ?? []);
+  function parseVocarooUrl(url) {
+    const id = url.match(VOCAROO_URL)?.[1];
+    return id ? { id: `vocaroo:${id}`, kind: "vocaroo", source: id, title: `Vocaroo: ${id}`, start: 0 } : null;
+  }
+  function findMusicLinks(text) {
+    return [...text.matchAll(new RegExp(MUSIC_URL, "gi"))].flatMap(
+      ([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? []
+    );
   }
   function isAllowedHost(hostname) {
     return ALLOWED_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
@@ -76,7 +84,7 @@
         text += child.nodeValue ?? "";
       } else if (child instanceof HTMLBRElement) {
         text += "\n";
-      } else if (child instanceof HTMLAnchorElement && /youtu\.?be/i.test(child.href)) {
+      } else if (child instanceof HTMLAnchorElement && MUSIC_URL.test(child.href)) {
         text += `
 ${child.href}
 `;
@@ -99,7 +107,7 @@ ${child.href}
     const message = post.querySelector(".postMessage");
     return [
       ...findSounds(readFilename(post)).map((sound) => ({ ...sound, postId, image })),
-      ...(message ? findYouTubeLinks(readMessage(message)) : []).map((video) => ({ ...video, postId }))
+      ...(message ? findMusicLinks(readMessage(message)) : []).map((link) => ({ ...link, postId }))
     ];
   }
 
@@ -152,8 +160,74 @@ ${child.href}
     }
   };
 
+  // src/players/vocaroo.ts
+  var ORIGIN = "https://vocaroo.com";
+  var VocarooPlayer = class {
+    constructor(events) {
+      this.events = events;
+      this.element.className = "recording";
+      window.addEventListener("message", (event) => this.receive(event));
+    }
+    events;
+    element = document.createElement("div");
+    frame = null;
+    sequence = 0;
+    volume = 1;
+    load(track) {
+      this.unload();
+      this.sequence += 1;
+      this.frame = document.createElement("iframe");
+      this.frame.allow = "autoplay";
+      this.frame.src = `${ORIGIN}/embed/${track.source}?autoplay=1#${this.frameName}`;
+      this.element.append(this.frame);
+    }
+    play() {
+      this.send({ type: "play" });
+    }
+    pause() {
+      this.send({ type: "pause" });
+    }
+    seek(seconds) {
+      this.send({ type: "seek", value: seconds });
+    }
+    setVolume(volume) {
+      this.volume = volume;
+      this.send({ type: "volume", value: volume });
+    }
+    unload() {
+      this.frame?.remove();
+      this.frame = null;
+    }
+    get frameName() {
+      return `chantunes-${this.sequence}`;
+    }
+    send(command) {
+      this.frame?.contentWindow?.postMessage({ ...command, frame: this.frameName }, ORIGIN);
+    }
+    receive({ origin, data }) {
+      if (origin !== ORIGIN || !this.frame || data?.frame !== this.frameName) return;
+      switch (data.type) {
+        case "ready":
+          this.setVolume(this.volume);
+          break;
+        case "playing":
+          this.events.onPlaying(data.playing);
+          break;
+        case "progress":
+          this.events.onProgress(data.current, data.duration);
+          break;
+        case "ended":
+          this.events.onEnded();
+          break;
+        case "error":
+          this.events.onError("The recording was deleted or has expired.");
+          break;
+      }
+    }
+  };
+
   // src/players/youtube.ts
-  var ORIGIN = "https://www.youtube-nocookie.com";
+  var ORIGIN2 = "https://www.youtube-nocookie.com";
   var ERRORS = {
     100: "The video was removed or is private.",
     101: "The owner does not allow this video to be embedded.",
@@ -189,7 +263,7 @@ ${child.href}
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
       frame.allowFullscreen = true;
       frame.referrerPolicy = "strict-origin-when-cross-origin";
-      frame.src = `${ORIGIN}/embed/${path}?${params}`;
+      frame.src = `${ORIGIN2}/embed/${path}?${params}`;
       frame.addEventListener("load", () => this.listen());
       this.sequence += 1;
       this.frame = frame;
@@ -230,11 +304,11 @@ ${child.href}
     post(message) {
       this.frame?.contentWindow?.postMessage(
         JSON.stringify({ ...message, id: this.messageId, channel: "widget" }),
-        ORIGIN
+        ORIGIN2
       );
     }
     receive({ origin, data }) {
-      if (origin !== ORIGIN || typeof data !== "string" || !this.frame) return;
+      if (origin !== ORIGIN2 || typeof data !== "string" || !this.frame) return;
       let message;
       try {
         message = JSON.parse(data);
@@ -373,7 +447,7 @@ ${child.href}
       this.cache = await GM.getValue(CACHE_KEY, {});
     }
     request(track) {
-      if (track.kind === "sound") return;
+      if (track.kind !== "youtube" && track.kind !== "youtube-playlist") return;
       const cached = this.cache[track.id];
       if (cached) {
         this.apply(track, cached);
@@ -488,6 +562,7 @@ button.one::after { content: "1"; position: absolute; right: 3px; bottom: 1px; f
 .icon { width: 16px; height: 16px; }
 .stage { flex: none; background: #000; }
 .video iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.recording iframe { display: block; width: 100%; height: 60px; border: 0; background: #fff; }
 .cover img { display: block; width: 100%; max-height: 220px; object-fit: contain; }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border); }
 .controls .icon { flex: none; }
@@ -806,7 +881,10 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
         onNext: () => this.play(this.playlist.next()),
         onPrevious: () => this.play(this.playlist.previous()),
         onSeek: (seconds) => this.active?.seek(seconds),
-        onVolume: (volume) => this.setVolume(volume),
+        onVolume: (volume) => {
+          this.setVolume(volume);
+          saveSettings(settings);
+        },
         onShuffle: () => this.toggleShuffle(),
         onRepeat: () => this.cycleRepeat(),
         onFollow: () => this.toggleFollow(),
@@ -822,10 +900,14 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
         onEnded: () => this.advance(),
         onError: (message) => this.skipFailed(message)
       };
-      this.sound = new SoundPlayer(events);
-      this.youtube = new YouTubePlayer(events);
-      this.sound.setVolume(settings.volume);
-      this.youtube.setVolume(settings.volume);
+      const youtube = new YouTubePlayer(events);
+      this.players = {
+        sound: new SoundPlayer(events),
+        vocaroo: new VocarooPlayer(events),
+        youtube,
+        "youtube-playlist": youtube
+      };
+      this.setVolume(settings.volume);
     }
     settings;
     playlist = new Playlist();
@@ -833,8 +915,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
       this.window.updateTitle(track, track === this.playlist.current);
     });
     window;
-    sound;
-    youtube;
+    players;
     active = null;
     playing = false;
     titlesRequested = false;
@@ -877,7 +958,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     }
     play(track, message = "") {
       if (!track) return;
-      const player = track.kind === "sound" ? this.sound : this.youtube;
+      const player = this.players[track.kind];
       if (this.active !== player) this.active?.unload();
       this.active = player;
       if (this.settings.follow && track !== this.playlist.current) this.showPost(track);
@@ -919,9 +1000,7 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     }
     setVolume(volume) {
       this.settings.volume = volume;
-      this.sound.setVolume(volume);
-      this.youtube.setVolume(volume);
-      saveSettings(this.settings);
+      Object.values(this.players).forEach((player) => player.setVolume(volume));
     }
     toggleShuffle() {
       this.settings.shuffle = this.playlist.shuffle = !this.playlist.shuffle;
@@ -961,6 +1040,45 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     const style = document.createElement("style");
     style.textContent = `html:not(:hover) :is(${CONTROLS}) { opacity: 0 !important; }`;
     document.documentElement.append(style);
+  }
+
+  // src/players/vocaroo-embed.ts
+  var PAGE_ORIGIN = "https://boards.4chan.org";
+  var FRAME_NAME = /^#(chantunes-\d+)$/;
+  function isRecordingEmbed() {
+    return location.hostname === "vocaroo.com" && FRAME_NAME.test(location.hash);
+  }
+  function connectRecording() {
+    const frame = location.hash.slice(1);
+    new MutationObserver((_, observer) => {
+      const audio = document.querySelector("audio");
+      if (!audio) return;
+      observer.disconnect();
+      connect(audio, frame);
+    }).observe(document, { childList: true, subtree: true });
+  }
+  function connect(audio, frame) {
+    const send = (event) => window.parent.postMessage({ ...event, frame }, PAGE_ORIGIN);
+    window.addEventListener("message", ({ origin, data }) => {
+      if (origin !== PAGE_ORIGIN || data?.frame !== frame) return;
+      if (data.type === "play") audio.play().catch(() => send({ type: "playing", playing: false }));
+      if (data.type === "pause") audio.pause();
+      if (data.type === "seek") audio.currentTime = data.value;
+      if (data.type === "volume") audio.volume = data.value;
+    });
+    audio.addEventListener("play", () => send({ type: "playing", playing: true }));
+    for (const type of ["pause", "emptied"])
+      audio.addEventListener(type, () => send({ type: "playing", playing: false }));
+    audio.addEventListener("ended", () => send({ type: "ended" }));
+    audio.addEventListener("timeupdate", () => {
+      send({ type: "progress", current: audio.currentTime, duration: audio.duration || 0 });
+    });
+    const reportMissing = () => {
+      if (audio.error?.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) send({ type: "error" });
+    };
+    audio.addEventListener("error", reportMissing);
+    reportMissing();
+    send({ type: "ready" });
   }
 
   // src/ui/header-button.ts
@@ -1022,5 +1140,6 @@ input[type="range"] { accent-color: var(--accent); cursor: pointer; }
     if (!addButton() && !hasChanX) addNativeLinks(() => toggle());
   }
   if (isEmbed()) hideControlsUntilHover();
+  else if (isRecordingEmbed()) connectRecording();
   else if (window.top === window.self) void main();
 })();

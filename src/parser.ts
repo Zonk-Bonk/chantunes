@@ -1,7 +1,9 @@
 import type { Track } from './types';
 
 const SOUND_TAG = /(.*?)[[({](?:audio|sound)[ =:|$](.*?)[\])}]/gi;
-const YOUTUBE_URL = /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be)\/[^\s<>"']+/gi;
+const MUSIC_URL =
+  /(?:https?:\/\/)?(?:[\w-]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|vocaroo\.com|voca\.ro)\/[^\s<>"']+/i;
+const VOCAROO_URL = /(?:vocaroo\.com|voca\.ro)\/(?:(?:embed|i)\/)?(\w{10,12})\b/i;
 const VIDEO_ID = /^[\w-]{11}$/;
 
 // Files are fetched from these hosts without asking, so the list is limited to known file hosts.
@@ -42,8 +44,15 @@ export function parseYouTubeUrl(text: string): ParsedTrack | null {
   return null;
 }
 
-export function findYouTubeLinks(text: string): ParsedTrack[] {
-  return [...text.matchAll(YOUTUBE_URL)].flatMap(([url]) => parseYouTubeUrl(url) ?? []);
+export function parseVocarooUrl(url: string): ParsedTrack | null {
+  const id = url.match(VOCAROO_URL)?.[1];
+  return id ? { id: `vocaroo:${id}`, kind: 'vocaroo', source: id, title: `Vocaroo: ${id}`, start: 0 } : null;
+}
+
+export function findMusicLinks(text: string): ParsedTrack[] {
+  return [...text.matchAll(new RegExp(MUSIC_URL, 'gi'))].flatMap(
+    ([url]) => parseVocarooUrl(url) ?? parseYouTubeUrl(url) ?? [],
+  );
 }
 
 export function isAllowedHost(hostname: string): boolean {
@@ -76,7 +85,7 @@ export function readMessage(node: Node): string {
       text += child.nodeValue ?? '';
     } else if (child instanceof HTMLBRElement) {
       text += '\n';
-    } else if (child instanceof HTMLAnchorElement && /youtu\.?be/i.test(child.href)) {
+    } else if (child instanceof HTMLAnchorElement && MUSIC_URL.test(child.href)) {
       text += `\n${child.href}\n`;
     } else if (child instanceof HTMLElement && !child.matches('.inline, .inlined, iframe')) {
       text += readMessage(child);
@@ -100,6 +109,6 @@ export function parsePost(post: Element): Track[] {
 
   return [
     ...findSounds(readFilename(post)).map((sound) => ({ ...sound, postId, image })),
-    ...(message ? findYouTubeLinks(readMessage(message)) : []).map((video) => ({ ...video, postId })),
+    ...(message ? findMusicLinks(readMessage(message)) : []).map((link) => ({ ...link, postId })),
   ];
 }

@@ -18,7 +18,7 @@ export class TitleLoader {
   }
 
   request(track: Track): void {
-    if (track.kind === 'sound') return;
+    if (track.kind !== 'youtube' && track.kind !== 'youtube-playlist') return;
     const cached = this.cache[track.id];
     if (cached) {
       this.apply(track, cached);

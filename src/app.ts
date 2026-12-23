@@ -1,5 +1,6 @@
 import { parsePost } from './parser';
 import { SoundPlayer } from './players/sound';
+import { VocarooPlayer } from './players/vocaroo';
 import { YouTubePlayer } from './players/youtube';
 import { Playlist, type RepeatMode } from './playlist';
 import { saveSettings, type Settings } from './settings';
@@ -15,8 +16,7 @@ export class App {
     this.window.updateTitle(track, track === this.playlist.current);
   });
   private readonly window: PlayerWindow;
-  private readonly sound: Player;
-  private readonly youtube: Player;
+  private readonly players: Record<Track['kind'], Player>;
   private active: Player | null = null;
   private playing = false;
   private titlesRequested = false;
@@ -30,7 +30,10 @@ export class App {
       onNext: () => this.play(this.playlist.next()),
       onPrevious: () => this.play(this.playlist.previous()),
       onSeek: (seconds) => this.active?.seek(seconds),
-      onVolume: (volume) => this.setVolume(volume),
+      onVolume: (volume) => {
+        this.setVolume(volume);
+        saveSettings(settings);
+      },
       onShuffle: () => this.toggleShuffle(),
       onRepeat: () => this.cycleRepeat(),
       onFollow: () => this.toggleFollow(),
@@ -47,10 +50,14 @@ export class App {
       onEnded: () => this.advance(),
       onError: (message) => this.skipFailed(message),
     };
-    this.sound = new SoundPlayer(events);
-    this.youtube = new YouTubePlayer(events);
-    this.sound.setVolume(settings.volume);
-    this.youtube.setVolume(settings.volume);
+    const youtube = new YouTubePlayer(events);
+    this.players = {
+      sound: new SoundPlayer(events),
+      vocaroo: new VocarooPlayer(events),
+      youtube,
+      'youtube-playlist': youtube,
+    };
+    this.setVolume(settings.volume);
   }
 
   async start(): Promise<void> {
@@ -98,7 +105,7 @@ export class App {
 
   private play(track: Track | null, message = ''): void {
     if (!track) return;
-    const player = track.kind === 'sound' ? this.sound : this.youtube;
+    const player = this.players[track.kind];
     if (this.active !== player) this.active?.unload();
     this.active = player;
     if (this.settings.follow && track !== this.playlist.current) this.showPost(track);
@@ -145,9 +152,7 @@ export class App {
 
   private setVolume(volume: number): void {
     this.settings.volume = volume;
-    this.sound.setVolume(volume);
-    this.youtube.setVolume(volume);
-    saveSettings(this.settings);
+    Object.values(this.players).forEach((player) => player.setVolume(volume));
   }
 
   private toggleShuffle(): void {

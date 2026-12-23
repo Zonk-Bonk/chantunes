@@ -1,5 +1,6 @@
 import { App } from './app';
 import { hideControlsUntilHover, isEmbed } from './players/youtube-embed';
+import { connectRecording, isRecordingEmbed } from './players/vocaroo-embed';
 import { loadSettings } from './settings';
 import { addHeaderButton, addNativeLinks } from './ui/header-button';
 
@@ -26,4 +27,5 @@ async function main(): Promise<void> {
 }
 
 if (isEmbed()) hideControlsUntilHover();
+else if (isRecordingEmbed()) connectRecording();
 else if (window.top === window.self) void main();

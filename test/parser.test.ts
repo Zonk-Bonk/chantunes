@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { findSounds, parsePost, parseStart, parseYouTubeUrl } from '../src/parser';
+import { findMusicLinks, findSounds, parsePost, parseStart, parseYouTubeUrl } from '../src/parser';
 
 function post(message: string, file = ''): Element {
   const node = document.createElement('div');
@@ -55,6 +55,21 @@ describe('findSounds', () => {
 
   it('ignores hosts that are not allowed', () => {
     expect(findSounds('x[sound=evilcatbox.moe%2Fa.mp3].png')).toEqual([]);
+  });
+});
+
+describe('findMusicLinks', () => {
+  it('finds Vocaroo and YouTube links in the order of the text', () => {
+    const text = 'https://voca.ro/12WqtjLnpj6g https://youtu.be/dQw4w9WgXcQ vocaroo.com/embed/1de8yA3LNe77?autoplay=0';
+    expect(findMusicLinks(text)).toMatchObject([
+      { kind: 'vocaroo', source: '12WqtjLnpj6g' },
+      { kind: 'youtube', source: 'dQw4w9WgXcQ' },
+      { kind: 'vocaroo', source: '1de8yA3LNe77' },
+    ]);
+  });
+
+  it('ignores other Vocaroo pages', () => {
+    expect(findMusicLinks('https://vocaroo.com/upload https://vocaroo.com/')).toEqual([]);
   });
 });
 

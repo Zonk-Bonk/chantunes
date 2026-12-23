@@ -3,6 +3,7 @@
 A userscript that turns 4chan threads into a playlist. It collects the music from a thread and plays it in a small window.
 
 - YouTube links from all posts: videos, shorts, live streams and playlists
+- Vocaroo recordings
 - Sound posts: files named `title[sound=files.catbox.moe%2Fabc.mp3].png`
 - New posts are added while the thread is open
 - Shuffle, repeat, seeking and volume
@@ -17,7 +18,7 @@ A userscript that turns 4chan threads into a playlist. It collects the music fro
 
 With [4chan-neXT](https://github.com/cercos/4chan-neXT) or 4chan X, a music note appears in the header. Without them, a [Music] link appears next to [Settings] at the top and bottom of the page.
 
-The script also runs inside the YouTube players it opens (`www.youtube-nocookie.com`), to hide YouTube's controls until the mouse is over the video.
+The script also runs inside the players it embeds: on `www.youtube-nocookie.com` to hide YouTube's controls until the mouse is over the video, and on `vocaroo.com` to control the recording.
 
 Videos whose owners do not allow embedding are marked in the playlist and skipped. Sounds are only loaded from known file hosts, listed in [src/parser.ts](src/parser.ts).
 
